@@ -467,7 +467,7 @@
             <div class="pref-row">
               <div>
                 <div class="pref-name">Vellum Version</div>
-                <div id="profile-app-version" class="pref-desc">v1.5.0 · GitHub Releases</div>
+                <div id="profile-app-version" class="pref-desc">v1.5.1 · GitHub Releases</div>
               </div>
               <button id="profile-check-update-btn" class="secondary-pill-btn compact-cta" type="button">CHECK NOW</button>
             </div>
@@ -904,12 +904,24 @@
 
     <footer id="reader-footer" class="reader-footer">
       <div id="scrubber-tooltip" class="scrubber-tooltip hidden" aria-hidden="true">PAGE 1</div>
+
+      <!-- Chapter Progress Bar (EPUB / DOCX / Reflow) -->
+      <div id="chapter-progress-row" class="chapter-progress-row hidden">
+        <div class="chapter-progress-meta">
+          <span id="chapter-progress-label" class="chapter-progress-label">CHAPTER</span>
+          <span id="chapter-progress-percent" class="chapter-progress-percent">0%</span>
+        </div>
+        <div id="chapter-progress-track" class="chapter-progress-track" role="slider" tabindex="0" aria-label="Chapter reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="chapter-progress-fill" class="chapter-progress-fill"></div>
+        </div>
+      </div>
+
       <div class="reader-footer-meta">
         <button id="footer-location" class="footer-jump-btn" type="button" title="Tap to jump to page or chapter">Chapter 1 of 1</button>
         <span id="footer-percent">0% complete</span>
       </div>
       <div class="reader-scrubber-row">
-        <input id="reader-scrubber" class="reader-scrubber" type="range" min="0" max="100" value="0" aria-label="Reading position scrubber" />
+        <input id="reader-scrubber" class="reader-scrubber" type="range" min="0" max="100" value="0" aria-label="Book reading position scrubber" />
       </div>
     </footer>
     <div id="reader-dimmer-overlay" class="reader-dimmer-overlay" aria-hidden="true"></div>

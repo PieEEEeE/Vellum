@@ -2507,6 +2507,66 @@ input[type="range"] {
   gap: 10px;
 }
 
+/* Chapter-level progress bar inside reader footer */
+.chapter-progress-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 5px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.chapter-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.07em;
+  color: var(--text-muted);
+}
+
+.chapter-progress-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  text-transform: uppercase;
+}
+
+.chapter-progress-percent {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.chapter-progress-track {
+  position: relative;
+  height: 5px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.chapter-progress-track::before {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+}
+
+.chapter-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.1s linear;
+}
+
 .reader-scrubber-row {
   display: flex;
   align-items: center;

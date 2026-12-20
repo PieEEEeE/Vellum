@@ -366,6 +366,11 @@
     audioBookmarkBtn: document.getElementById("audio-bookmark-btn"),
     immersiveBadge: document.getElementById("immersive-badge"),
     scrubberTooltip: document.getElementById("scrubber-tooltip"),
+    chapterProgressRow: document.getElementById("chapter-progress-row"),
+    chapterProgressLabel: document.getElementById("chapter-progress-label"),
+    chapterProgressPercent: document.getElementById("chapter-progress-percent"),
+    chapterProgressTrack: document.getElementById("chapter-progress-track"),
+    chapterProgressFill: document.getElementById("chapter-progress-fill"),
     footerLocation: document.getElementById("footer-location"),
     footerPercent: document.getElementById("footer-percent"),
     readerScrubber: document.getElementById("reader-scrubber"),
@@ -4352,6 +4357,9 @@
     el.readerScrollArea.classList.toggle("hidden", isOriginalPdf || isAudio);
     el.originalPdfContainer.classList.toggle("hidden", !isOriginalPdf);
     el.audioPlayerContainer.classList.toggle("hidden", !isAudio);
+    if (el.chapterProgressRow) {
+      el.chapterProgressRow.classList.toggle("hidden", isOriginalPdf || isAudio);
+    }
 
     renderTocPanel();
     renderBookmarksPanel();
@@ -5481,12 +5489,77 @@
     return Math.min(100, Math.round((base + intra) * 100));
   }
 
+  function computeCurrentChapterFraction() {
+    if (!state.currentBook) return 0;
+    const isOrigPdf = state.currentBook.content.format === "pdf" && state.pdfViewMode === "original";
+    if (isOrigPdf || state.currentBook.content.format === "audio") return 0;
+
+    const area = el.readerScrollArea;
+    if (!area) return 0;
+
+    if (state.prefs.flowMode === "continuous") {
+      const sections = state.reflowChapterSections || [];
+      const activeSec =
+        sections.find((s) => Number(s.dataset.chapterIndex) === state.currentChapterIndex) ||
+        sections[0];
+      if (!activeSec) {
+        const maxScroll = area.scrollHeight - area.clientHeight;
+        return maxScroll <= 16 ? 1 : Math.min(1, Math.max(0, area.scrollTop / maxScroll));
+      }
+      const areaRect = area.getBoundingClientRect();
+      const secRect = activeSec.getBoundingClientRect();
+      const scrollable = secRect.height - areaRect.height;
+      if (scrollable <= 16) {
+        return secRect.top <= areaRect.top + 80 ? 1 : 0;
+      }
+      return Math.min(1, Math.max(0, (areaRect.top - secRect.top) / scrollable));
+    }
+
+    const maxScroll = area.scrollHeight - area.clientHeight;
+    if (maxScroll <= 16) return 1;
+    return Math.min(1, Math.max(0, area.scrollTop / maxScroll));
+  }
+
+  function seekWithinCurrentChapter(frac) {
+    if (!state.currentBook) return;
+    const clamped = Math.min(1, Math.max(0, frac));
+    const area = el.readerScrollArea;
+    if (!area) return;
+
+    if (state.prefs.flowMode === "continuous") {
+      const sections = state.reflowChapterSections || [];
+      const activeSec =
+        sections.find((s) => Number(s.dataset.chapterIndex) === state.currentChapterIndex) ||
+        sections[0];
+      if (activeSec) {
+        const areaRect = area.getBoundingClientRect();
+        const secRect = activeSec.getBoundingClientRect();
+        const secTopInScroll = area.scrollTop + (secRect.top - areaRect.top);
+        const scrollable = Math.max(0, secRect.height - areaRect.height);
+        area.scrollTop = Math.max(0, secTopInScroll + clamped * scrollable);
+        updateFooterAndBar(computeOverallPercent(computeCurrentScrollFraction()));
+        scheduleProgressSave();
+        return;
+      }
+    }
+
+    const maxScroll = Math.max(0, area.scrollHeight - area.clientHeight);
+    area.scrollTop = clamped * maxScroll;
+    updateFooterAndBar(computeOverallPercent(computeCurrentScrollFraction()));
+    scheduleProgressSave();
+  }
+
   function updateFooterAndBar(percent) {
     if (!state.currentBook) return;
+    const isAudio = state.currentBook.content.format === "audio";
     const isOrigPdf = state.currentBook.content.format === "pdf" && state.pdfViewMode === "original";
+    const showChapterBar = !isAudio && !isOrigPdf;
     const chapters = state.currentBook.content.chapters || [];
     const total = isOrigPdf ? Math.max(1, state.pdfPageCount || chapters.length) : Math.max(1, chapters.length);
-    const uiKey = `${state.currentChapterIndex}:${percent}:${total}:${state.scrubberDragging ? 1 : 0}`;
+    const chapterFrac = showChapterBar ? computeCurrentChapterFraction() : 0;
+    const chapterPct = showChapterBar ? Math.round(chapterFrac * 100) : 0;
+
+    const uiKey = `${state.currentChapterIndex}:${percent}:${chapterPct}:${total}:${state.scrubberDragging ? 1 : 0}:${showChapterBar ? 1 : 0}`;
     if (uiKey === state.lastFooterUiKey) return;
     state.lastFooterUiKey = uiKey;
 
@@ -5496,13 +5569,45 @@
       1,
       Math.round((state.currentBook.summary.reading_minutes || 1) * (1 - percent / 100))
     );
+
+    if (el.chapterProgressRow) {
+      el.chapterProgressRow.classList.toggle("hidden", !showChapterBar);
+      if (showChapterBar) {
+        const chTitle = ch && ch.title ? ch.title : `Chapter ${state.currentChapterIndex + 1}`;
+        if (el.chapterProgressLabel) {
+          el.chapterProgressLabel.textContent = `CHAPTER · ${chTitle}`;
+        }
+        if (el.chapterProgressFill) {
+          el.chapterProgressFill.style.width = `${chapterPct}%`;
+        }
+        if (el.chapterProgressTrack) {
+          el.chapterProgressTrack.setAttribute("aria-valuenow", String(chapterPct));
+        }
+        if (el.chapterProgressPercent) {
+          const chWords = ch?.word_count || 0;
+          const chMinsTotal = chWords > 0 ? chWords / 220 : 0;
+          const chMinsLeft =
+            chMinsTotal > 0 ? Math.max(1, Math.round(chMinsTotal * (1 - chapterFrac))) : 0;
+          el.chapterProgressPercent.textContent =
+            chapterPct >= 99
+              ? "100%"
+              : chMinsLeft > 0
+              ? `${chapterPct}% · ${chMinsLeft} MIN LEFT`
+              : `${chapterPct}%`;
+        }
+      }
+    }
+
     el.footerLocation.textContent = `${unit} ${state.currentChapterIndex + 1} OF ${total}`;
+    const bookPrefix = showChapterBar ? "BOOK " : "";
     el.footerPercent.textContent =
-      percent >= 99 ? "100% COMPLETE" : `${percent}% · ${minsLeft} MIN LEFT`;
+      percent >= 99 ? `${bookPrefix}100% COMPLETE` : `${bookPrefix}${percent}% · ${minsLeft} MIN LEFT`;
     el.readerProgressFill.style.width = `${percent}%`;
     if (el.immersiveBadge) {
       el.immersiveBadge.textContent =
-        total > 1
+        showChapterBar && total > 1
+          ? `CH ${state.currentChapterIndex + 1}/${total} (${chapterPct}%) · BOOK ${percent}%`
+          : total > 1
           ? `${state.currentChapterIndex + 1} / ${total} · ${percent}%`
           : `${percent}%`;
     }
@@ -6762,6 +6867,35 @@
         schedulePdfPageWindow(true);
       }, 220);
     });
+
+    // Interactive Chapter Progress Bar tap & drag scrubbing
+    if (el.chapterProgressTrack) {
+      let chDragging = false;
+      const seekFromClientX = (clientX) => {
+        const rect = el.chapterProgressTrack.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const frac = (clientX - rect.left) / rect.width;
+        seekWithinCurrentChapter(frac);
+      };
+      el.chapterProgressTrack.addEventListener("pointerdown", (e) => {
+        chDragging = true;
+        try {
+          el.chapterProgressTrack.setPointerCapture(e.pointerId);
+        } catch (_) {}
+        seekFromClientX(e.clientX);
+      });
+      el.chapterProgressTrack.addEventListener("pointermove", (e) => {
+        if (!chDragging) return;
+        seekFromClientX(e.clientX);
+      });
+      const endChapterDrag = () => {
+        if (!chDragging) return;
+        chDragging = false;
+        saveProgressNow(false);
+      };
+      el.chapterProgressTrack.addEventListener("pointerup", endChapterDrag);
+      el.chapterProgressTrack.addEventListener("pointercancel", endChapterDrag);
+    }
 
     // ReadEra-style Bottom Scrubber Slider
     if (el.readerScrubber) {
