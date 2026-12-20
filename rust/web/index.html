@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Vellum — Book Reader</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Hidden global file inputs & persistent audiobook engine -->
+  <input id="file-input" type="file" accept=".pdf,.docx,.epub,.m4b,.m4a,.mp3,.ogg,.opus,.flac,.wav,.aac,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/epub+zip,audio/*" multiple hidden />
+  <input id="audio-file-input" type="file" accept=".m4b,.m4a,.mp3,.ogg,.opus,.flac,.wav,.aac,audio/*" multiple hidden />
+  <audio id="vellum-audio-el" preload="metadata"></audio>
+
+  <!-- Drag & Drop Fullscreen Overlay -->
+  <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+    <div class="drop-overlay-card">
+      <div class="drop-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 16V4m0 0-4 4m4-4 4 4" />
+          <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+        </svg>
+      </div>
+      <h2>Drop to add to your library</h2>
+      <p>SUPPORTS EPUB, PDF, DOCX, AND AUDIOBOOKS</p>
+    </div>
+  </div>
+
+  <!-- ================= APP SHELL (LIBRARY / READING / COLLECTIONS / PROFILE) ================= -->
+  <div id="library-view" class="view active">
+    <div class="app-shell">
+      <!-- Top Editorial Header -->
+      <header id="app-header" class="editorial-header">
+        <div class="header-top-row">
+          <div class="header-title-group">
+            <button id="drilldown-back-btn" class="header-back-btn hidden" type="button" aria-label="Go back">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 12H5" />
+                <path d="m12 19-7-7 7-7" />
+              </svg>
+            </button>
+            <h1 id="header-title" class="editorial-title">My Library</h1>
+          </div>
+
+          <div class="header-actions">
+            <button id="header-search-btn" class="header-icon-btn" type="button" title="Search library" aria-label="Search library">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="7.5" />
+                <path d="m20.5 20.5-4.2-4.2" />
+              </svg>
+            </button>
+            <button id="header-upload-btn" class="header-icon-btn" type="button" title="Add EPUB, PDF, DOCX, or Audiobook" aria-label="Add books or audiobooks">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+            <button id="header-more-btn" class="header-icon-btn" type="button" title="View, sort & theme options" aria-label="More options">
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="5" cy="12" r="1.7" />
+                <circle cx="12" cy="12" r="1.7" />
+                <circle cx="19" cy="12" r="1.7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Expandable Inline Search Bar -->
+        <div id="header-search-wrap" class="header-search-wrap hidden">
+          <div class="search-field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7.5" />
+              <path d="m20.5 20.5-4.2-4.2" />
+            </svg>
+            <input id="library-search" type="search" placeholder="Search title, author, or group..." aria-label="Search library" />
+            <button id="clear-search-btn" class="search-clear-btn hidden" type="button" aria-label="Clear search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Horizontal Uppercase Mono Format Filter Bar -->
+        <div id="filter-pill-bar" class="pill-bar" role="tablist" aria-label="Filter by format">
+          <button class="mono-pill active" data-filter="all" type="button">ALL</button>
+          <button class="mono-pill" data-filter="epub" type="button">EPUB</button>
+          <button class="mono-pill" data-filter="pdf" type="button">PDF</button>
+          <button class="mono-pill" data-filter="docx" type="button">DOCX</button>
+          <button class="mono-pill" data-filter="audio" type="button">AUDIO</button>
+        </div>
+
+        <!-- Collections Tab Sub-Filter Bar -->
+        <div id="collections-pill-bar" class="pill-bar hidden" role="tablist" aria-label="Filter collections">
+          <button class="mono-pill active" data-col-filter="all" type="button">ALL</button>
+          <button class="mono-pill" data-col-filter="groups" type="button">GROUPS</button>
+          <button class="mono-pill" data-col-filter="smart" type="button">SMART</button>
+          <button id="collections-new-pill" class="mono-pill mono-pill-outline" type="button">+ NEW GROUP</button>
+        </div>
+
+        <!-- Discover Public Domain Source Bar -->
+        <div id="discover-pill-bar" class="pill-bar hidden" role="tablist" aria-label="Public domain book sources">
+          <button class="mono-pill active" data-discover-source="gutenberg" type="button">GUTENBERG</button>
+          <button class="mono-pill" data-discover-source="standard-ebooks" type="button">STANDARD EBOOKS</button>
+          <button class="mono-pill" data-discover-source="openlibrary" type="button">OPEN LIBRARY</button>
+          <button class="mono-pill" data-discover-source="librivox" type="button">LIBRIVOX</button>
+          <button class="mono-pill" data-discover-source="opds" type="button">OPDS</button>
+        </div>
+      </header>
+
+      <!-- Main Scrollable Stage -->
+      <main id="app-main" class="app-main">
+        <!-- Upload Progress Banner -->
+        <div id="upload-status" class="upload-status hidden" role="status" aria-live="polite">
+          <div class="spinner" aria-hidden="true"></div>
+          <span id="upload-status-text">Importing document...</span>
+        </div>
+
+        <!-- Editorial Welcome / Empty Library State (Matches Reference Screen 1) -->
+        <section id="empty-state" class="welcome-stage hidden">
+          <div class="welcome-artwork" aria-hidden="true">
+            <div class="art-glow"></div>
+            <div class="open-book-art">
+              <div class="art-page-left">
+                <div class="art-text-lines"></div>
+              </div>
+              <div class="art-spine"></div>
+              <div class="art-page-right">
+                <div class="art-orange-sheet"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="welcome-copy">
+            <h2 class="welcome-heading">All your reading in one place</h2>
+            <p class="welcome-sub">ORGANIZE EPUB, PDF, DOCX AND AUDIOBOOKS. READ OR LISTEN ANYWHERE.</p>
+            <div class="welcome-dots" aria-hidden="true">
+              <span class="dot active"></span>
+              <span class="dot"></span>
+              <span class="dot"></span>
+            </div>
+            <button id="welcome-upload-btn" class="cta-pill-btn" type="button">ADD YOUR FIRST BOOK</button>
+            <div class="welcome-secondary-row">
+              <button id="welcome-theme-btn" class="welcome-link-btn" type="button">SWITCH TO LIGHT MODE</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Library & Collections Glassmorphic Pocket Folders (Matches Reference Screen 2) -->
+        <section id="pockets-section" class="pockets-section hidden" aria-label="Collections">
+          <div id="pockets-grid" class="pockets-grid"></div>
+        </section>
+
+        <!-- Drill-down Collection Hero (Matches Reference Screen 3 top header) -->
+        <section id="drilldown-hero" class="drilldown-hero hidden"></section>
+
+        <!-- Continue Reading Spotlight -->
+        <section id="continue-spotlight" class="continue-spotlight hidden" aria-label="Continue reading"></section>
+
+        <!-- Books List / Grid Header Row -->
+        <div id="books-section-header" class="section-bar hidden">
+          <span id="books-section-label" class="section-bar-label">RECENTLY ADDED</span>
+          <div class="section-bar-right">
+            <span id="library-count" class="section-bar-count">0 ITEMS</span>
+            <button id="layout-toggle-btn" class="mini-icon-btn" type="button" title="Toggle List or Grid layout" aria-label="Toggle List or Grid layout"></button>
+          </div>
+        </div>
+
+        <!-- Filtered Empty Notice -->
+        <section id="no-results-state" class="no-results hidden">
+          <p id="no-results-text">NO BOOKS MATCH THIS FILTER.</p>
+          <div class="no-results-actions">
+            <button id="clear-filters-btn" class="secondary-pill-btn" type="button">RESET FILTERS</button>
+            <button id="empty-shelf-upload-btn" class="cta-pill-btn compact-cta" type="button">ADD BOOKS</button>
+          </div>
+        </section>
+
+        <!-- Books Container (Editorial List or Cover Grid) -->
+        <section id="book-grid" class="book-grid list-mode" aria-label="Books"></section>
+
+        <!-- Discover Public Domain Books Tab -->
+        <section id="discover-section" class="discover-section hidden" aria-label="Discover public domain books">
+          <!-- Offline Warning State -->
+          <div id="discover-offline" class="offline-card hidden" role="alert">
+            <div class="offline-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="2" y1="2" x2="22" y2="22" />
+                <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+                <path d="M2 8.82a15 15 0 0 1 4.17-2.65" />
+                <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" />
+                <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" />
+                <path d="M5 12.859a10 10 0 0 1 5.17-2.69" />
+                <line x1="12" y1="20" x2="12.01" y2="20" />
+              </svg>
+            </div>
+            <h2>Internet connection required</h2>
+            <p>YOU NEED AN INTERNET CONNECTION TO VIEW PUBLIC DOMAIN SOURCES AND DOWNLOAD BOOKS. YOUR SAVED LIBRARY REMAINS AVAILABLE OFFLINE.</p>
+            <div class="offline-actions">
+              <button id="discover-retry-btn" class="cta-pill-btn compact-cta" type="button">TRY AGAIN</button>
+              <button id="discover-go-library-btn" class="secondary-pill-btn" type="button">MY LIBRARY</button>
+            </div>
+          </div>
+
+          <!-- Online Discover Workspace -->
+          <div id="discover-online" class="discover-online hidden">
+            <form id="discover-search-form" class="discover-search-form">
+              <div class="search-field full">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7.5" />
+                  <path d="m20.5 20.5-4.2-4.2" />
+                </svg>
+                <input id="discover-search-input" type="search" placeholder="Search free public domain books..." aria-label="Search public domain books" />
+              </div>
+              <button class="secondary-pill-btn discover-go-btn" type="submit">SEARCH</button>
+            </form>
+
+            <!-- Gutenberg Topic Chips -->
+            <div id="discover-topics-bar" class="discover-topics-bar" aria-label="Topics">
+              <button class="topic-chip active" data-topic="" type="button">Popular</button>
+              <button class="topic-chip" data-topic="Fiction" type="button">Fiction</button>
+              <button class="topic-chip" data-topic="Science Fiction" type="button">Sci-Fi</button>
+              <button class="topic-chip" data-topic="Fantasy" type="button">Fantasy</button>
+              <button class="topic-chip" data-topic="Mystery" type="button">Mystery</button>
+              <button class="topic-chip" data-topic="Philosophy" type="button">Philosophy</button>
+              <button class="topic-chip" data-topic="History" type="button">History</button>
+              <button class="topic-chip" data-topic="Adventure" type="button">Adventure</button>
+              <button class="topic-chip" data-topic="Poetry" type="button">Poetry</button>
+            </div>
+
+            <!-- Custom OPDS Catalogs Manager -->
+            <div id="discover-opds-panel" class="discover-opds-panel hidden">
+              <div class="opds-panel-header">
+                <div id="opds-breadcrumb-wrap" class="opds-breadcrumb-wrap">
+                  <button id="opds-back-btn" class="mini-icon-btn hidden" type="button" aria-label="Back in OPDS catalog">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M19 12H5" />
+                      <path d="m12 19-7-7 7-7" />
+                    </svg>
+                  </button>
+                  <span id="opds-current-label" class="section-bar-label">SAVED OPDS CATALOGS</span>
+                </div>
+                <button id="opds-add-btn" class="mono-pill mono-pill-outline" type="button">+ ADD CATALOG</button>
+              </div>
+              <div id="discover-opds-list" class="discover-opds-list"></div>
+              <div id="discover-opds-subsections" class="discover-opds-subsections hidden"></div>
+            </div>
+
+            <!-- Source Attribution Strip -->
+            <div id="discover-source-note" class="discover-source-note"></div>
+
+            <!-- Loading Indicator -->
+            <div id="discover-loading" class="upload-status hidden" role="status">
+              <div class="spinner" aria-hidden="true"></div>
+              <span id="discover-loading-text">LOADING CATALOG...</span>
+            </div>
+
+            <!-- Error Banner -->
+            <div id="discover-error" class="discover-error hidden">
+              <p id="discover-error-text">COULD NOT LOAD CATALOG.</p>
+              <button id="discover-error-retry" class="secondary-pill-btn" type="button">RETRY</button>
+            </div>
+
+            <!-- Public Domain Book Results -->
+            <div id="discover-results" class="discover-results"></div>
+
+            <!-- Bottom Loading More Spinner & Infinite Scroll Sentinel -->
+            <div id="discover-loading-more" class="upload-status hidden" role="status">
+              <div class="spinner" aria-hidden="true"></div>
+              <span>LOADING MORE BOOKS...</span>
+            </div>
+            <div id="discover-sentinel" aria-hidden="true" style="height:1px"></div>
+
+            <!-- Fallback Load More Button -->
+            <div id="discover-load-more-wrap" class="discover-load-more-wrap hidden">
+              <button id="discover-load-more-btn" class="secondary-pill-btn full-width" type="button">LOAD MORE BOOKS</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Profile / Reader Preferences Tab -->
+        <section id="profile-section" class="profile-section hidden" aria-label="Reader profile and settings">
+          <div class="profile-hero-card">
+            <div class="profile-monogram" aria-hidden="true">V</div>
+            <div class="profile-hero-text">
+              <h2>Vellum Reader</h2>
+              <p>LOCAL PRIVATE LIBRARY · OFFLINE FIRST</p>
+            </div>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-tile">
+              <span id="stat-total" class="stat-num">0</span>
+              <span class="stat-label">BOOKS</span>
+            </div>
+            <div class="stat-tile">
+              <span id="stat-reading" class="stat-num">0</span>
+              <span class="stat-label">READING</span>
+            </div>
+            <div class="stat-tile">
+              <span id="stat-finished" class="stat-num">0</span>
+              <span class="stat-label">FINISHED</span>
+            </div>
+            <div class="stat-tile">
+              <span id="stat-groups" class="stat-num">0</span>
+              <span class="stat-label">GROUPS</span>
+            </div>
+          </div>
+
+          <div id="drive-sync-card" class="pref-card drive-sync-card">
+            <div class="drive-sync-head">
+              <div class="pref-card-title">GOOGLE DRIVE SYNC</div>
+              <span id="drive-status-badge" class="drive-status-badge">OFF</span>
+            </div>
+
+            <div id="drive-signed-out-panel" class="drive-panel">
+              <p class="drive-desc">
+                Keep your reading &amp; listening progress, bookmarks, notes, groups, and optional book files synced privately in your own <strong>Vellum Sync</strong> folder on Google Drive. Works 100% offline between syncs.
+              </p>
+              <button id="drive-signin-btn" class="cta-pill-btn compact-cta full-width" type="button">
+                CONNECT GOOGLE DRIVE
+              </button>
+            </div>
+
+            <div id="drive-signed-in-panel" class="drive-panel hidden">
+              <div class="drive-account-row">
+                <div class="drive-account-meta">
+                  <div id="drive-account-email" class="drive-account-email">Connected</div>
+                  <div id="drive-last-sync" class="drive-last-sync">Never synced yet</div>
+                </div>
+                <button id="drive-sync-now-btn" class="cta-pill-btn compact-cta" type="button">SYNC NOW</button>
+              </div>
+              <div id="drive-error-box" class="drive-error-box hidden"></div>
+
+              <div class="pref-row">
+                <div>
+                  <div class="pref-name">Auto-Sync</div>
+                  <div class="pref-desc">Sync automatically on open &amp; after reading</div>
+                </div>
+                <div class="segmented-pill" id="drive-auto-seg">
+                  <button class="seg-pill-btn" data-drive-auto="true" type="button">ON</button>
+                  <button class="seg-pill-btn" data-drive-auto="false" type="button">OFF</button>
+                </div>
+              </div>
+
+              <div class="pref-row">
+                <div>
+                  <div class="pref-name">Sync Book Files</div>
+                  <div class="pref-desc">Upload PDF, EPUB, DOCX &amp; single-file audio to Drive</div>
+                </div>
+                <div class="segmented-pill" id="drive-files-seg">
+                  <button class="seg-pill-btn" data-drive-files="false" type="button">OFF</button>
+                  <button class="seg-pill-btn" data-drive-files="true" type="button">ON</button>
+                </div>
+              </div>
+
+              <div id="drive-remote-books-wrap" class="drive-remote-wrap hidden">
+                <div class="drive-remote-title">BOOKS IN GOOGLE DRIVE</div>
+                <div id="drive-remote-books-list" class="drive-remote-list"></div>
+              </div>
+
+              <div class="drive-footer-actions">
+                <button id="drive-signout-btn" class="text-danger-btn" type="button">DISCONNECT GOOGLE DRIVE</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pref-card">
+            <div class="pref-card-title">APPEARANCE</div>
+            <div class="pref-row">
+              <div>
+                <div class="pref-name">Theme</div>
+                <div class="pref-desc">Dark obsidian or gallery light paper</div>
+              </div>
+              <div class="segmented-pill" id="profile-theme-seg">
+                <button class="seg-pill-btn" data-theme-choice="dark" type="button">DARK</button>
+                <button class="seg-pill-btn" data-theme-choice="light" type="button">LIGHT</button>
+              </div>
+            </div>
+            <div class="pref-row">
+              <div>
+                <div class="pref-name">Reader Page Tint</div>
+                <div class="pref-desc">Warm sepia tone for long sessions</div>
+              </div>
+              <div class="segmented-pill" data-profile-setting="pageTint">
+                <button class="seg-pill-btn" data-val="default" type="button">DEFAULT</button>
+                <button class="seg-pill-btn" data-val="sepia" type="button">SEPIA</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pref-card">
+            <div class="pref-card-title">LIBRARY &amp; READING DEFAULTS</div>
+            <div class="pref-row">
+              <div>
+                <div class="pref-name">Bookshelf Layout</div>
+                <div class="pref-desc">Editorial list or portrait cover grid</div>
+              </div>
+              <div class="segmented-pill" id="profile-layout-seg">
+                <button class="seg-pill-btn" data-layout="list" type="button">LIST</button>
+                <button class="seg-pill-btn" data-layout="grid" type="button">GRID</button>
+              </div>
+            </div>
+            <div class="pref-row">
+              <div>
+                <div class="pref-name">Typeface</div>
+                <div class="pref-desc">Default book reading font</div>
+              </div>
+              <div class="segmented-pill" data-profile-setting="fontFamily">
+                <button class="seg-pill-btn" data-val="serif" type="button">SERIF</button>
+                <button class="seg-pill-btn" data-val="sans" type="button">SANS</button>
+                <button class="seg-pill-btn" data-val="mono" type="button">MONO</button>
+              </div>
+            </div>
+            <div class="pref-row">
+              <div>
+                <div class="pref-name">Reading Flow</div>
+                <div class="pref-desc">Chapter-by-chapter or continuous scroll</div>
+              </div>
+              <div class="segmented-pill" data-profile-setting="flowMode">
+                <button class="seg-pill-btn" data-val="paginated" type="button">PAGED</button>
+                <button class="seg-pill-btn" data-val="continuous" type="button">SCROLL</button>
+              </div>
+            </div>
+            <div class="pref-row">
+              <div>
+                <div class="pref-name">Keep Screen Awake</div>
+                <div class="pref-desc">Prevent screen dimming while reading</div>
+              </div>
+              <div class="segmented-pill" data-profile-bool="keepAwake">
+                <button class="seg-pill-btn" data-val="true" type="button">ON</button>
+                <button class="seg-pill-btn" data-val="false" type="button">OFF</button>
+              </div>
+            </div>
+            <div class="pref-row">
+              <div>
+                <div class="pref-name">Volume Key Paging</div>
+                <div class="pref-desc">Turn pages or scroll with volume buttons</div>
+              </div>
+              <div class="segmented-pill" data-profile-bool="volumePaging">
+                <button class="seg-pill-btn" data-val="false" type="button">OFF</button>
+                <button class="seg-pill-btn" data-val="true" type="button">ON</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="profile-actions">
+            <button id="profile-upload-btn" class="cta-pill-btn" type="button">IMPORT E-BOOK (EPUB / PDF / DOCX)</button>
+            <button id="profile-audiobook-btn" class="secondary-pill-btn full-width" type="button">IMPORT AUDIOBOOK (M4B / MP3 / FLAC)</button>
+            <button id="profile-new-group-btn" class="secondary-pill-btn full-width" type="button">CREATE NEW GROUP</button>
+          </div>
+        </section>
+      </main>
+
+      <!-- Persistent Floating Audio Mini-Player (Shown in Library while audiobook is loaded) -->
+      <div id="audio-mini-player" class="audio-mini-player hidden" role="region" aria-label="Now playing audiobook">
+        <button id="mini-audio-open" class="mini-audio-main" type="button">
+          <div id="mini-audio-cover" class="mini-audio-cover">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+              <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+            </svg>
+          </div>
+          <div class="mini-audio-meta">
+            <div id="mini-audio-title" class="mini-audio-title">Audiobook</div>
+            <div id="mini-audio-sub" class="mini-audio-sub">00:00 · 0%</div>
+          </div>
+        </button>
+        <div class="mini-audio-controls">
+          <button id="mini-audio-rew" class="mini-icon-btn" type="button" title="Back 15s" aria-label="Rewind 15 seconds">−15</button>
+          <button id="mini-audio-play" class="mini-play-btn" type="button" title="Play or Pause" aria-label="Play or Pause">▶</button>
+          <button id="mini-audio-close" class="mini-icon-btn" type="button" title="Stop audiobook" aria-label="Close mini player">✕</button>
+        </div>
+        <div class="mini-audio-progress"><div id="mini-audio-progress-fill" class="mini-audio-progress-fill"></div></div>
+      </div>
+
+      <!-- Bottom Mobile Navigation Bar (Matches Reference Screens 2 & 3) -->
+      <nav id="bottom-nav" class="bottom-nav" aria-label="Main navigation">
+        <button class="bottom-nav-item active" data-tab="library" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19V5" />
+            <path d="M9 19V5" />
+            <path d="M14 19V8" />
+            <path d="M19 19 16 5" />
+          </svg>
+          <span>Library</span>
+        </button>
+
+        <button class="bottom-nav-item" data-tab="reading" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z" />
+            <path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z" />
+          </svg>
+          <span>Reading</span>
+        </button>
+
+        <button class="bottom-nav-item" data-tab="collections" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+          </svg>
+          <span>Collections</span>
+        </button>
+
+        <button class="bottom-nav-item" data-tab="discover" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5" />
+            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+          </svg>
+          <span>Discover</span>
+        </button>
+
+        <button class="bottom-nav-item" data-tab="profile" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 20a8 8 0 0 1 16 0" />
+          </svg>
+          <span>Profile</span>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- ================= READER VIEW ================= -->
+  <div id="reader-view" class="view">
+    <header class="reader-topbar">
+      <div class="reader-top-left">
+        <button id="back-to-library-btn" class="icon-btn" type="button" title="Back to Library" aria-label="Back to Library">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 12H5" />
+            <path d="m12 19-7-7 7-7" />
+          </svg>
+        </button>
+
+        <button id="toggle-drawer-btn" class="icon-btn" type="button" title="Contents & Bookmarks" aria-label="Contents and Bookmarks">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="6" x2="20" y2="6" />
+            <line x1="4" y1="12" x2="14" y2="12" />
+            <line x1="4" y1="18" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <button id="reader-top-center" class="reader-top-center" type="button" title="Tap to jump to page or chapter">
+        <div id="reader-book-title" class="reader-title">Book Title</div>
+        <div id="reader-chapter-subtitle" class="reader-subtitle">Chapter 1</div>
+      </button>
+
+      <div class="reader-top-right">
+        <div id="pdf-mode-toggle" class="segmented compact hidden" role="group" aria-label="PDF display mode">
+          <button class="seg-btn active" data-pdf-mode="reflow">Reader</button>
+          <button class="seg-btn" data-pdf-mode="original">PDF</button>
+        </div>
+
+        <button id="toggle-tts-btn" class="icon-btn" type="button" title="Read aloud (offline TTS)" aria-label="Read book aloud">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+        </button>
+
+        <button id="toggle-search-btn" class="icon-btn" type="button" title="Search in book" aria-label="Search in book">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+        </button>
+
+        <button id="add-bookmark-btn" class="icon-btn" type="button" title="Bookmark this position" aria-label="Bookmark this position">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
+          </svg>
+        </button>
+
+        <div class="popover-anchor">
+          <button id="typography-btn" class="icon-btn" type="button" title="Typography & Layout" aria-label="Typography and Layout settings">
+            <span class="aa-label">Aa</span>
+          </button>
+
+          <div id="typography-popover" class="popover hidden" role="dialog" aria-label="Reading settings">
+            <div id="popover-reflow-settings" class="popover-group">
+              <div class="popover-section">
+                <label class="popover-label">TYPEFACE</label>
+                <div class="segmented full" data-setting="fontFamily">
+                  <button class="seg-btn" data-val="serif">Serif</button>
+                  <button class="seg-btn" data-val="sans">Sans</button>
+                  <button class="seg-btn" data-val="mono">Mono</button>
+                </div>
+              </div>
+
+              <div class="popover-section">
+                <div class="popover-row">
+                  <label class="popover-label" for="font-size-range">TEXT SIZE</label>
+                  <span id="font-size-val" class="popover-val">18px</span>
+                </div>
+                <div class="stepper-row">
+                  <button id="font-dec-btn" class="mini-btn" type="button" aria-label="Decrease font size">A-</button>
+                  <input id="font-size-range" type="range" min="14" max="26" step="1" value="18" />
+                  <button id="font-inc-btn" class="mini-btn" type="button" aria-label="Increase font size">A+</button>
+                </div>
+              </div>
+
+              <div class="popover-section">
+                <div class="popover-row">
+                  <label class="popover-label" for="line-height-range">LINE SPACING</label>
+                  <span id="line-height-val" class="popover-val">1.72</span>
+                </div>
+                <input id="line-height-range" type="range" min="1.4" max="2.1" step="0.05" value="1.72" />
+              </div>
+
+              <div class="popover-section">
+                <label class="popover-label">PAPER SURFACE</label>
+                <div class="surface-swatch-grid" id="surface-preset-grid">
+                  <button class="surface-swatch" data-surface="dark-default" type="button">Obsidian</button>
+                  <button class="surface-swatch" data-surface="dark-sepia" type="button">Warm Night</button>
+                  <button class="surface-swatch" data-surface="light-default" type="button">Paper</button>
+                  <button class="surface-swatch" data-surface="light-sepia" type="button">Sepia</button>
+                </div>
+              </div>
+
+              <div class="popover-section">
+                <label class="popover-label">TEXT ALIGNMENT &amp; FLOW</label>
+                <div class="popover-dual-row">
+                  <div class="segmented full" data-setting="textAlign">
+                    <button class="seg-btn" data-val="left">Left</button>
+                    <button class="seg-btn" data-val="justify">Justify</button>
+                  </div>
+                  <div class="segmented full" data-setting="flowMode">
+                    <button class="seg-btn" data-val="paginated">Paged</button>
+                    <button class="seg-btn" data-val="continuous">Scroll</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="popover-section">
+                <label class="popover-label">COLUMN WIDTH</label>
+                <div class="segmented full" data-setting="pageWidth">
+                  <button class="seg-btn" data-val="narrow">Narrow</button>
+                  <button class="seg-btn" data-val="medium">Medium</button>
+                  <button class="seg-btn" data-val="wide">Wide</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="popover-pdf-settings" class="popover-group hidden">
+              <div class="popover-section">
+                <label class="popover-label">PDF PAGE LAYOUT</label>
+                <div class="segmented full" id="pdf-layout-seg">
+                  <button class="seg-btn active" data-pdf-layout="scroll" type="button">Vertical Scroll</button>
+                  <button class="seg-btn" data-pdf-layout="paged" type="button">Single Page</button>
+                </div>
+              </div>
+
+              <div class="popover-section">
+                <label class="popover-label">PDF COLOR TONE</label>
+                <div class="segmented full" id="pdf-tone-pop-seg">
+                  <button class="seg-btn active" data-pdf-tone="day" type="button">Day</button>
+                  <button class="seg-btn" data-pdf-tone="sepia" type="button">Sepia</button>
+                  <button class="seg-btn" data-pdf-tone="night" type="button">Night</button>
+                </div>
+              </div>
+
+              <div class="popover-section">
+                <label class="popover-label">WHITE MARGINS</label>
+                <div class="segmented full" id="pdf-crop-seg">
+                  <button class="seg-btn active" data-pdf-crop="false" type="button">Original</button>
+                  <button class="seg-btn" data-pdf-crop="true" type="button">Auto-Crop</button>
+                </div>
+              </div>
+
+              <div class="popover-section">
+                <div class="popover-row">
+                  <label class="popover-label">ZOOM</label>
+                  <span id="pdf-pop-zoom-val" class="popover-val">100%</span>
+                </div>
+                <div class="stepper-row">
+                  <button id="pdf-pop-zoom-out" class="mini-btn" type="button" aria-label="Zoom out">−</button>
+                  <button id="pdf-pop-zoom-reset" class="secondary-pill-btn full-width" type="button">FIT WIDTH</button>
+                  <button id="pdf-pop-zoom-in" class="mini-btn" type="button" aria-label="Zoom in">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="popover-section popover-divider-top">
+              <div class="popover-row">
+                <label class="popover-label" for="dimmer-range">NIGHT BRIGHTNESS</label>
+                <span id="dimmer-val" class="popover-val">100%</span>
+              </div>
+              <input id="dimmer-range" type="range" min="35" max="100" step="5" value="100" />
+            </div>
+          </div>
+        </div>
+
+        <button id="theme-toggle-reader" class="icon-btn theme-btn" type="button" title="Toggle Light / Dark mode" aria-label="Toggle Light or Dark mode">
+          <span class="theme-icon-wrap" aria-hidden="true"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- In-Book Search Bar -->
+    <div id="book-search-bar" class="book-search-bar hidden">
+      <div class="book-search-inner">
+        <div class="search-field full">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input id="book-search-input" type="search" placeholder="Search inside this book..." aria-label="Search inside book" />
+        </div>
+        <span id="book-search-count" class="search-count"></span>
+        <button id="close-search-btn" class="ghost-btn" type="button">Close</button>
+      </div>
+      <div id="book-search-results" class="book-search-results hidden"></div>
+    </div>
+
+    <!-- Offline Read-Aloud (TTS) Bar -->
+    <div id="tts-bar" class="tts-bar hidden" role="region" aria-label="Read aloud controls">
+      <div class="tts-bar-left">
+        <span class="tts-pulse-dot" aria-hidden="true"></span>
+        <span id="tts-status-text" class="tts-status-text">READING ALOUD</span>
+      </div>
+      <div class="tts-bar-controls">
+        <button id="tts-prev-btn" class="mini-icon-btn" type="button" title="Previous paragraph" aria-label="Previous paragraph">◀</button>
+        <button id="tts-play-btn" class="mini-play-btn" type="button" title="Pause or Resume" aria-label="Pause or Resume">❚❚</button>
+        <button id="tts-next-btn" class="mini-icon-btn" type="button" title="Next paragraph" aria-label="Next paragraph">▶</button>
+        <button id="tts-speed-btn" class="pdf-chip-btn" type="button" title="Speech speed">1.0×</button>
+        <button id="tts-stop-btn" class="mini-icon-btn" type="button" title="Stop Read Aloud" aria-label="Stop Read Aloud">✕</button>
+      </div>
+    </div>
+
+    <!-- Top reading progress hairline -->
+    <div class="progress-track" aria-hidden="true">
+      <div id="reader-progress-fill" class="progress-fill"></div>
+    </div>
+
+    <div class="reader-body">
+      <!-- Backdrop scrim for Contents & Bookmarks Drawer -->
+      <div id="drawer-scrim" class="drawer-scrim hidden" aria-hidden="true"></div>
+
+      <!-- Contents & Bookmarks Slide-over Drawer -->
+      <aside id="reader-drawer" class="reader-drawer hidden" aria-label="Table of Contents and Bookmarks">
+        <div class="drawer-header">
+          <div class="segmented full" role="tablist">
+            <button class="seg-btn active" data-drawer-tab="toc" role="tab" aria-selected="true">Contents</button>
+            <button class="seg-btn" data-drawer-tab="bookmarks" role="tab" aria-selected="false">Bookmarks</button>
+          </div>
+          <button id="close-drawer-btn" class="icon-btn" type="button" aria-label="Close drawer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div id="drawer-toc-panel" class="drawer-panel"></div>
+        <div id="drawer-bookmarks-panel" class="drawer-panel hidden"></div>
+      </aside>
+
+      <!-- Reflowable Reading Canvas -->
+      <main id="reader-scroll-area" class="reader-scroll-area">
+        <div class="reader-page-sheet">
+          <article id="reader-article" class="reader-article"></article>
+
+          <nav id="reader-pager" class="reader-pager" aria-label="Chapter navigation">
+            <button id="prev-chapter-btn" class="secondary-btn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+              <span>Previous</span>
+            </button>
+            <span id="pager-indicator" class="pager-indicator">1 / 1</span>
+            <button id="next-chapter-btn" class="secondary-btn" type="button">
+              <span>Next</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </button>
+          </nav>
+        </div>
+      </main>
+
+      <!-- Original PDF View (Native Android PdfRenderer + Desktop iframe fallback) -->
+      <div id="original-pdf-container" class="original-pdf-container hidden">
+        <div id="native-pdf-bar" class="native-pdf-bar hidden">
+          <div class="pdf-zoom-group">
+            <button id="pdf-zoom-out" class="mini-btn" type="button" aria-label="Zoom out">−</button>
+            <button id="pdf-zoom-reset" class="pdf-zoom-label" type="button" title="Tap to reset zoom to 100%">100%</button>
+            <button id="pdf-zoom-in" class="mini-btn" type="button" aria-label="Zoom in">+</button>
+          </div>
+          <div class="pdf-bar-right">
+            <button id="pdf-crop-btn" class="pdf-chip-btn" type="button" title="Auto-crop white page margins" aria-pressed="false">TRIM</button>
+            <button id="pdf-layout-btn" class="pdf-chip-btn" type="button" title="Switch between vertical scroll and single page">SCROLL</button>
+            <div class="segmented compact" id="pdf-tone-seg" role="group" aria-label="PDF color tone">
+              <button class="seg-btn active" data-pdf-tone="day" type="button">DAY</button>
+              <button class="seg-btn" data-pdf-tone="sepia" type="button">SEP</button>
+              <button class="seg-btn" data-pdf-tone="night" type="button">NGT</button>
+            </div>
+          </div>
+        </div>
+        <div id="native-pdf-scroll" class="native-pdf-scroll fit-width hidden">
+          <div id="native-pdf-pages" class="native-pdf-pages"></div>
+        </div>
+        <div id="pdf-floating-pill" class="pdf-floating-pill" aria-hidden="true">PAGE 1 / 1</div>
+        <iframe id="original-pdf-frame" class="original-pdf-frame" title="Original PDF Document"></iframe>
+      </div>
+
+      <!-- Editorial Audiobook Player View -->
+      <div id="audio-player-container" class="audio-player-container hidden">
+        <div class="audio-player-stage">
+          <div id="audio-cover-art" class="audio-cover-art" data-cover="terracotta">
+            <span class="audio-cover-badge">AUDIOBOOK</span>
+            <div class="audio-cover-emblem" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+                <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+              </svg>
+            </div>
+            <div class="audio-cover-fallback">
+              <div id="audio-cover-title" class="audio-cover-title">Audiobook Title</div>
+              <div id="audio-cover-author" class="audio-cover-author">Author</div>
+            </div>
+          </div>
+
+          <div class="audio-meta-block">
+            <h2 id="audio-player-title" class="audio-player-title">Audiobook Title</h2>
+            <div id="audio-player-author" class="audio-player-author">Author</div>
+            <div id="audio-player-chapter" class="audio-player-chapter">TRACK 1 OF 1</div>
+          </div>
+
+          <div class="audio-timeline-block">
+            <input id="audio-scrubber" class="audio-scrubber" type="range" min="0" max="1000" value="0" aria-label="Audiobook playback position" />
+            <div class="audio-time-row">
+              <span id="audio-time-elapsed">0:00</span>
+              <span id="audio-overall-meta">0% COMPLETE</span>
+              <span id="audio-time-remaining">-0:00</span>
+            </div>
+          </div>
+
+          <div class="audio-transport-row">
+            <button id="audio-prev-btn" class="audio-sec-btn" type="button" title="Previous chapter" aria-label="Previous chapter">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="19 20 9 12 19 4 19 20" />
+                <line x1="5" y1="19" x2="5" y2="5" />
+              </svg>
+            </button>
+            <button id="audio-rew-btn" class="audio-skip-btn" type="button" title="Rewind 15 seconds" aria-label="Rewind 15 seconds">
+              <span>−15s</span>
+            </button>
+            <button id="audio-play-btn" class="audio-play-btn" type="button" title="Play or Pause" aria-label="Play or Pause">
+              <svg id="audio-play-icon" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="7 4 20 12 7 20 7 4" />
+              </svg>
+            </button>
+            <button id="audio-fwd-btn" class="audio-skip-btn" type="button" title="Forward 30 seconds" aria-label="Forward 30 seconds">
+              <span>+30s</span>
+            </button>
+            <button id="audio-next-btn" class="audio-sec-btn" type="button" title="Next chapter" aria-label="Next chapter">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="5 4 15 12 5 20 5 4" />
+                <line x1="19" y1="5" x2="19" y2="19" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="audio-utility-row">
+            <button id="audio-speed-btn" class="audio-util-pill" type="button" title="Playback speed">1.0×</button>
+            <button id="audio-sleep-btn" class="audio-util-pill" type="button" title="Sleep timer">SLEEP OFF</button>
+            <button id="audio-chapters-btn" class="audio-util-pill" type="button" title="Chapters & tracks">CHAPTERS</button>
+            <button id="audio-bookmark-btn" class="audio-util-pill" type="button" title="Bookmark timestamp">MARK</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Immersive Fullscreen Micro-Status Badge -->
+      <div id="immersive-badge" class="immersive-badge" aria-hidden="true">1 / 1</div>
+    </div>
+
+    <footer id="reader-footer" class="reader-footer">
+      <div id="scrubber-tooltip" class="scrubber-tooltip hidden" aria-hidden="true">PAGE 1</div>
+      <div class="reader-footer-meta">
+        <button id="footer-location" class="footer-jump-btn" type="button" title="Tap to jump to page or chapter">Chapter 1 of 1</button>
+        <span id="footer-percent">0% complete</span>
+      </div>
+      <div class="reader-scrubber-row">
+        <input id="reader-scrubber" class="reader-scrubber" type="range" min="0" max="100" value="0" aria-label="Reading position scrubber" />
+      </div>
+    </footer>
+    <div id="reader-dimmer-overlay" class="reader-dimmer-overlay" aria-hidden="true"></div>
+  </div>
+
+  <!-- ================= BOTTOM SHEETS & MODALS ================= -->
+
+  <!-- Header More Options Bottom Sheet (Sort, Layout, Theme, Group Actions) -->
+  <div id="options-sheet" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-label="Library options">
+    <div class="sheet-card">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header-title">Options</div>
+
+      <div class="sheet-section">
+        <div class="sheet-label">SORT BY</div>
+        <div class="sheet-choice-grid" id="sort-options-grid">
+          <button class="sheet-chip active" data-sort="recent" type="button">Recently Read</button>
+          <button class="sheet-chip" data-sort="added" type="button">Recently Added</button>
+          <button class="sheet-chip" data-sort="title" type="button">Title (A–Z)</button>
+          <button class="sheet-chip" data-sort="author" type="button">Author (A–Z)</button>
+          <button class="sheet-chip" data-sort="progress" type="button">Progress</button>
+        </div>
+      </div>
+
+      <div class="sheet-section">
+        <div class="sheet-label">VIEW &amp; APPEARANCE</div>
+        <div class="sheet-action-list">
+          <button id="sheet-layout-btn" class="sheet-action-row" type="button">
+            <span>Switch to Cover Grid</span>
+            <span id="sheet-layout-badge" class="sheet-meta-badge">LIST</span>
+          </button>
+          <button id="sheet-theme-btn" class="sheet-action-row" type="button">
+            <span id="sheet-theme-text">Switch to Light Mode</span>
+            <span id="sheet-theme-badge" class="sheet-meta-badge">DARK</span>
+          </button>
+          <button id="sheet-upload-audiobook-btn" class="sheet-action-row" type="button">
+            <span>Upload Audiobook</span>
+            <span class="sheet-meta-badge">AUDIO</span>
+          </button>
+          <button id="sheet-new-group-btn" class="sheet-action-row" type="button">
+            <span>Create New Group</span>
+            <span class="sheet-meta-badge">+</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Shown only when viewing a custom group -->
+      <div id="sheet-group-controls" class="sheet-section hidden">
+        <div class="sheet-label">THIS GROUP</div>
+        <div class="sheet-action-list">
+          <button id="sheet-rename-group-btn" class="sheet-action-row" type="button">
+            <span>Rename Group</span>
+          </button>
+          <button id="sheet-delete-group-btn" class="sheet-action-row danger" type="button">
+            <span>Delete Group</span>
+          </button>
+        </div>
+      </div>
+
+      <button id="options-sheet-close" class="secondary-pill-btn full-width" type="button">DONE</button>
+    </div>
+  </div>
+
+  <!-- Book Action Bottom Sheet (Opened from ··· on any book row/card) -->
+  <div id="book-sheet" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-label="Book actions">
+    <div class="sheet-card">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="book-sheet-header">
+        <div id="book-sheet-cover" class="book-sheet-thumb"></div>
+        <div class="book-sheet-meta">
+          <div id="book-sheet-title" class="book-sheet-title">Book Title</div>
+          <div id="book-sheet-sub" class="book-sheet-sub">AUTHOR · FORMAT</div>
+        </div>
+      </div>
+
+      <div class="sheet-action-list">
+        <button id="book-sheet-read" class="sheet-action-row" type="button">
+          <span id="book-sheet-read-label">Read Book</span>
+        </button>
+        <button id="book-sheet-fav" class="sheet-action-row" type="button">
+          <span id="book-sheet-fav-label">Add to Favorites</span>
+        </button>
+        <button id="book-sheet-groups" class="sheet-action-row" type="button">
+          <span>Organize into Groups</span>
+        </button>
+        <button id="book-sheet-edit" class="sheet-action-row" type="button">
+          <span>Edit Title &amp; Author</span>
+        </button>
+        <button id="book-sheet-add-tracks" class="sheet-action-row hidden" type="button">
+          <span>Add Audio Tracks / Chapters</span>
+        </button>
+        <button id="book-sheet-progress" class="sheet-action-row" type="button">
+          <span id="book-sheet-progress-label">Mark as Finished</span>
+        </button>
+        <button id="book-sheet-delete" class="sheet-action-row danger" type="button">
+          <span>Remove from Library</span>
+        </button>
+      </div>
+
+      <button id="book-sheet-close" class="secondary-pill-btn full-width" type="button">CANCEL</button>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-card">
+      <h3 id="confirm-title">Remove book from library?</h3>
+      <p id="confirm-message">This will permanently remove the book and your bookmarks from Vellum.</p>
+      <div class="modal-actions">
+        <button id="confirm-cancel-btn" class="secondary-pill-btn" type="button">CANCEL</button>
+        <button id="confirm-delete-btn" class="danger-pill-btn" type="button">REMOVE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create / Rename Group Modal -->
+  <div id="group-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="group-modal-title">
+    <div class="modal-card">
+      <h3 id="group-modal-title">Create New Group</h3>
+      <p id="group-modal-desc">Organize your library into custom pockets like Fiction, Design, or Study.</p>
+      <form id="group-modal-form">
+        <input id="group-name-input" class="modal-input" type="text" maxlength="48" placeholder="e.g., Science Fiction" required autocomplete="off" />
+        <div class="modal-actions">
+          <button id="group-modal-cancel" class="secondary-pill-btn" type="button">CANCEL</button>
+          <button id="group-modal-save" class="cta-pill-btn compact-cta" type="submit">SAVE GROUP</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Assign Book to Groups Modal -->
+  <div id="assign-groups-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="assign-modal-title">
+    <div class="modal-card">
+      <h3 id="assign-modal-title">Organize into Groups</h3>
+      <p id="assign-book-label" class="modal-book-label">Book Title</p>
+
+      <div id="assign-groups-list" class="assign-groups-list"></div>
+
+      <form id="quick-create-group-form" class="quick-group-form">
+        <input id="quick-group-input" class="modal-input" type="text" maxlength="48" placeholder="New group name..." autocomplete="off" />
+        <button class="secondary-pill-btn" type="submit">ADD</button>
+      </form>
+
+      <div class="modal-actions">
+        <button id="assign-modal-cancel" class="secondary-pill-btn" type="button">CANCEL</button>
+        <button id="assign-modal-save" class="cta-pill-btn compact-cta" type="button">DONE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Book Info (Title & Author) Modal -->
+  <div id="edit-book-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-book-modal-title">
+    <div class="modal-card">
+      <h3 id="edit-book-modal-title">Edit Book Info</h3>
+      <p>Customize how this book appears across your library.</p>
+      <form id="edit-book-form">
+        <label class="modal-field-label" for="edit-book-title-input">TITLE</label>
+        <input id="edit-book-title-input" class="modal-input" type="text" maxlength="140" required autocomplete="off" />
+        <label class="modal-field-label" for="edit-book-author-input">AUTHOR</label>
+        <input id="edit-book-author-input" class="modal-input" type="text" maxlength="100" required autocomplete="off" />
+        <div class="modal-actions">
+          <button id="edit-book-cancel" class="secondary-pill-btn" type="button">CANCEL</button>
+          <button class="cta-pill-btn compact-cta" type="submit">SAVE</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Go To Page / Chapter Quick-Jump Modal -->
+  <div id="goto-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="goto-modal-title">
+    <div class="modal-card">
+      <h3 id="goto-modal-title">Go to Page</h3>
+      <p id="goto-modal-desc">Enter a page number between 1 and 100.</p>
+      <form id="goto-form">
+        <input id="goto-input" class="modal-input" type="number" min="1" max="100" step="1" required inputmode="numeric" />
+        <div class="modal-actions">
+          <button id="goto-cancel" class="secondary-pill-btn" type="button">CANCEL</button>
+          <button class="cta-pill-btn compact-cta" type="submit">JUMP</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Custom OPDS Catalog Modal -->
+  <div id="opds-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="opds-modal-title">
+    <div class="modal-card">
+      <h3 id="opds-modal-title">Add OPDS Catalog</h3>
+      <p>Connect any public OPDS Atom feed (public libraries, Project Gutenberg, or self-hosted Calibre).</p>
+      <form id="opds-form">
+        <label class="modal-field-label" for="opds-name-input">CATALOG NAME</label>
+        <input id="opds-name-input" class="modal-input" type="text" maxlength="64" placeholder="e.g., Public Domain Classics" required autocomplete="off" />
+        <label class="modal-field-label" for="opds-url-input">OPDS FEED URL</label>
+        <input id="opds-url-input" class="modal-input" type="url" placeholder="https://..." required autocomplete="off" />
+        <div class="modal-actions">
+          <button id="opds-cancel" class="secondary-pill-btn" type="button">CANCEL</button>
+          <button class="cta-pill-btn compact-cta" type="submit">ADD FEED</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Bookmark Note Editor Modal -->
+  <div id="bookmark-note-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bookmark-note-title">
+    <div class="modal-card">
+      <h3 id="bookmark-note-title">Bookmark Note</h3>
+      <p id="bookmark-note-sub" class="modal-book-label">CHAPTER 1</p>
+      <form id="bookmark-note-form">
+        <label class="modal-field-label" for="bookmark-label-input">LABEL</label>
+        <input id="bookmark-label-input" class="modal-input" type="text" maxlength="100" required autocomplete="off" />
+        <label class="modal-field-label" for="bookmark-note-input">NOTE (OPTIONAL)</label>
+        <textarea id="bookmark-note-input" class="modal-input modal-textarea" rows="3" maxlength="400" placeholder="Add a personal thought, quote, or reminder..."></textarea>
+        <div class="modal-actions">
+          <button id="bookmark-note-cancel" class="secondary-pill-btn" type="button">CANCEL</button>
+          <button class="cta-pill-btn compact-cta" type="submit">SAVE NOTE</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Upload Audiobook Modal (Single .m4b or Multi-Track Chapter Files) -->
+  <div id="audiobook-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="audiobook-modal-title">
+    <div class="modal-card">
+      <h3 id="audiobook-modal-title">Import Audiobook</h3>
+      <p>Pick a single .m4b/.mp3 file or select multiple chapter audio files to bundle into one audiobook.</p>
+      <form id="audiobook-form">
+        <button id="audiobook-pick-btn" class="secondary-pill-btn full-width" type="button">SELECT AUDIO FILES (.M4B, .MP3, .M4A, .FLAC)</button>
+        <div id="audiobook-file-summary" class="audiobook-file-summary hidden"></div>
+        <label class="modal-field-label" for="audiobook-title-input" style="margin-top:12px">TITLE (OPTIONAL — AUTO-DETECTED FROM TAGS)</label>
+        <input id="audiobook-title-input" class="modal-input" type="text" maxlength="140" placeholder="Leave blank to use embedded metadata" autocomplete="off" />
+        <label class="modal-field-label" for="audiobook-author-input">AUTHOR / NARRATOR (OPTIONAL)</label>
+        <input id="audiobook-author-input" class="modal-input" type="text" maxlength="100" placeholder="Leave blank to use embedded metadata" autocomplete="off" />
+        <div class="modal-actions">
+          <button id="audiobook-cancel" class="secondary-pill-btn" type="button">CANCEL</button>
+          <button id="audiobook-submit" class="cta-pill-btn compact-cta" type="submit" disabled>IMPORT</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Fullscreen EPUB Illustration Lightbox -->
+  <div id="image-lightbox" class="image-lightbox hidden" role="dialog" aria-modal="true" aria-label="Full-size illustration">
+    <button id="image-lightbox-close" class="lightbox-close-btn" type="button" aria-label="Close illustration">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 6 6 18M6 6l12 12" />
+      </svg>
+    </button>
+    <div class="lightbox-stage">
+      <img id="image-lightbox-img" class="lightbox-img" alt="" />
+      <div id="image-lightbox-caption" class="lightbox-caption hidden"></div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

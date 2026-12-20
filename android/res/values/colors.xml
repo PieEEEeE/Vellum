@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#9A4719</color>
+    <color name="vellum_light_bg">#F6F5F0</color>
+    <color name="vellum_dark_bg">#0A0A0B</color>
+</resources>

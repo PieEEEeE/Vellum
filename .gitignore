@@ -1,0 +1,16 @@
+# Build outputs
+/build/
+/rust/target/
+*.apk
+*.apk.idsig
+
+# Signing keys & secrets (never commit private keystores)
+*.keystore
+*.jks
+*.p12
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
