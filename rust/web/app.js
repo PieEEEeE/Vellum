@@ -128,6 +128,9 @@
     driveAutoSyncTimer: null,
     driveDownloadingKeys: new Set(),
 
+    updateStatus: null,
+    updateDownloadPct: -1,
+
     discoverSource: "gutenberg", // "gutenberg" | "standard-ebooks" | "openlibrary" | "opds"
     discoverQuery: "",
     discoverTopic: "",
@@ -240,6 +243,24 @@
     driveRemoteBooksWrap: document.getElementById("drive-remote-books-wrap"),
     driveRemoteBooksList: document.getElementById("drive-remote-books-list"),
     driveSignoutBtn: document.getElementById("drive-signout-btn"),
+
+    updateBanner: document.getElementById("update-banner"),
+    updateBannerInfo: document.getElementById("update-banner-info"),
+    updateBannerTitle: document.getElementById("update-banner-title"),
+    updateBannerSub: document.getElementById("update-banner-sub"),
+    updateStayBtn: document.getElementById("update-stay-btn"),
+    updateNowBtn: document.getElementById("update-now-btn"),
+    updateProgressTrack: document.getElementById("update-progress-track"),
+    updateProgressFill: document.getElementById("update-progress-fill"),
+    appUpdatesCard: document.getElementById("app-updates-card"),
+    profileAppVersion: document.getElementById("profile-app-version"),
+    profileCheckUpdateBtn: document.getElementById("profile-check-update-btn"),
+    updateNotesModal: document.getElementById("update-notes-modal"),
+    updateNotesTitle: document.getElementById("update-notes-title"),
+    updateNotesMeta: document.getElementById("update-notes-meta"),
+    updateNotesBody: document.getElementById("update-notes-body"),
+    updateNotesStay: document.getElementById("update-notes-stay"),
+    updateNotesInstall: document.getElementById("update-notes-install"),
 
     audioMiniPlayer: document.getElementById("audio-mini-player"),
     miniAudioOpen: document.getElementById("mini-audio-open"),
@@ -2044,7 +2065,217 @@
     applyPrefs();
     applyLayoutUI();
     refreshDriveStatus();
+    refreshUpdateStatus();
   }
+
+  /* ========================================================================
+     GitHub Releases In-App Auto-Updater (Offline-First)
+     ======================================================================== */
+
+  function hasNativeUpdater() {
+    try {
+      return Boolean(
+        window.VellumAndroid &&
+          typeof window.VellumAndroid.hasAppUpdater === "function" &&
+          window.VellumAndroid.hasAppUpdater()
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function refreshUpdateStatus() {
+    if (!hasNativeUpdater()) {
+      if (el.updateBanner) el.updateBanner.classList.add("hidden");
+      if (el.appUpdatesCard) el.appUpdatesCard.classList.add("hidden");
+      return;
+    }
+    if (el.appUpdatesCard) el.appUpdatesCard.classList.remove("hidden");
+    try {
+      const raw = window.VellumAndroid.updateGetStatus();
+      if (raw) state.updateStatus = JSON.parse(raw);
+    } catch (_) {}
+    renderUpdateUI();
+  }
+
+  function renderUpdateUI() {
+    if (!hasNativeUpdater()) return;
+    const st = state.updateStatus || {
+      current_version: "1.5.0",
+      checking: false,
+      downloading: false,
+      has_update: false,
+      dismissed_tag: "",
+      release: null,
+    };
+
+    const curVer = st.current_version || "1.5.0";
+    if (el.profileAppVersion) {
+      el.profileAppVersion.textContent = st.has_update && st.release
+        ? `v${curVer} · Update ${st.release.tag_name} available`
+        : `v${curVer} · GitHub Releases`;
+    }
+    if (el.profileCheckUpdateBtn) {
+      el.profileCheckUpdateBtn.disabled = Boolean(st.checking || st.downloading);
+      el.profileCheckUpdateBtn.textContent = st.checking
+        ? "CHECKING..."
+        : st.downloading
+        ? "UPDATING..."
+        : "CHECK NOW";
+    }
+
+    if (!el.updateBanner) return;
+    const rel = st.release;
+    const isDismissed = Boolean(rel && st.dismissed_tag && st.dismissed_tag === rel.tag_name);
+    const shouldShow = Boolean(st.has_update && rel && (!isDismissed || st.downloading));
+    el.updateBanner.classList.toggle("hidden", !shouldShow);
+    if (!shouldShow || !rel) return;
+
+    const tag = rel.tag_name || "New Version";
+    if (st.downloading || state.updateDownloadPct >= 0) {
+      const pct = Math.max(0, Math.min(100, state.updateDownloadPct));
+      if (el.updateBannerTitle) el.updateBannerTitle.textContent = `DOWNLOADING ${tag.toUpperCase()}...`;
+      if (el.updateBannerSub) el.updateBannerSub.textContent = pct >= 100 ? "Preparing Android installer..." : `${pct}% complete`;
+      if (el.updateNowBtn) {
+        el.updateNowBtn.disabled = true;
+        el.updateNowBtn.textContent = pct >= 100 ? "INSTALLING" : `${pct}%`;
+      }
+      if (el.updateStayBtn) el.updateStayBtn.disabled = true;
+      if (el.updateProgressTrack) el.updateProgressTrack.classList.remove("hidden");
+      if (el.updateProgressFill) el.updateProgressFill.style.width = `${pct}%`;
+    } else {
+      if (el.updateBannerTitle) el.updateBannerTitle.textContent = `UPDATE AVAILABLE · ${tag.toUpperCase()}`;
+      if (el.updateBannerSub) {
+        const sizeLabel = rel.apk_size > 0 ? `${formatBytes(rel.apk_size)} · ` : "";
+        el.updateBannerSub.textContent = `${sizeLabel}Current v${curVer} · Tap for notes`;
+      }
+      if (el.updateNowBtn) {
+        el.updateNowBtn.disabled = false;
+        el.updateNowBtn.textContent = "UPDATE";
+      }
+      if (el.updateStayBtn) el.updateStayBtn.disabled = false;
+      if (el.updateProgressTrack) el.updateProgressTrack.classList.add("hidden");
+    }
+  }
+
+  function checkAppUpdate(force = false) {
+    if (!hasNativeUpdater()) return;
+    if (!isDeviceOnline()) {
+      if (force) showToast("Internet connection required to check for updates", "error");
+      return;
+    }
+    if (force && el.profileCheckUpdateBtn) {
+      el.profileCheckUpdateBtn.disabled = true;
+      el.profileCheckUpdateBtn.textContent = "CHECKING...";
+    }
+    try {
+      window.VellumAndroid.updateCheck(Boolean(force));
+    } catch (_) {}
+  }
+
+  function dismissCurrentUpdate() {
+    const tag = state.updateStatus?.release?.tag_name;
+    if (!tag || !hasNativeUpdater()) return;
+    try {
+      window.VellumAndroid.updateDismiss(tag);
+    } catch (_) {}
+    if (el.updateNotesModal) el.updateNotesModal.classList.add("hidden");
+    refreshUpdateStatus();
+    showToast(`Staying on v${state.updateStatus?.current_version || "1.5.0"}`);
+  }
+
+  function triggerUpdateInstall() {
+    const rel = state.updateStatus?.release;
+    if (!rel || !hasNativeUpdater()) return;
+    if (!isDeviceOnline()) {
+      showToast("Internet connection required to download update", "error");
+      return;
+    }
+    if (el.updateNotesModal) el.updateNotesModal.classList.add("hidden");
+    state.updateDownloadPct = 0;
+    renderUpdateUI();
+    try {
+      window.VellumAndroid.updateInstall(
+        rel.apk_url || "",
+        rel.html_url || "",
+        rel.tag_name || ""
+      );
+    } catch (_) {
+      state.updateDownloadPct = -1;
+      renderUpdateUI();
+    }
+  }
+
+  function openUpdateNotesModal() {
+    const rel = state.updateStatus?.release;
+    if (!rel || !el.updateNotesModal) return;
+    const curVer = state.updateStatus?.current_version || "1.5.0";
+    if (el.updateNotesTitle) el.updateNotesTitle.textContent = rel.title || `Vellum ${rel.tag_name}`;
+    if (el.updateNotesMeta) {
+      const sizeStr = rel.apk_size > 0 ? ` · ${formatBytes(rel.apk_size)}` : "";
+      el.updateNotesMeta.textContent = `${rel.tag_name} available (installed: v${curVer})${sizeStr}`;
+    }
+    if (el.updateNotesBody) {
+      el.updateNotesBody.textContent = rel.notes || "A new version of Vellum is available on GitHub.";
+    }
+    el.updateNotesModal.classList.remove("hidden");
+  }
+
+  window.vellumOnUpdateEvent = (ev) => {
+    if (!ev || typeof ev !== "object") return;
+    if (ev.status) {
+      state.updateStatus = ev.status;
+    }
+    if (ev.type === "download_progress") {
+      state.updateDownloadPct = Number(ev.percent) || 0;
+      renderUpdateUI();
+      return;
+    }
+    if (ev.type === "needs_install_permission") {
+      state.updateDownloadPct = -1;
+      renderUpdateUI();
+      showToast("Allow 'Install unknown apps' for Vellum — download will resume automatically", "info");
+      return;
+    }
+    if (ev.type === "install_prompted") {
+      state.updateDownloadPct = -1;
+      renderUpdateUI();
+      return;
+    }
+    if (ev.type === "install_cancelled") {
+      state.updateDownloadPct = -1;
+      renderUpdateUI();
+      showToast("Update cancelled");
+      return;
+    }
+    if (ev.type === "install_done") {
+      state.updateDownloadPct = -1;
+      renderUpdateUI();
+      showToast("Vellum updated!", "success");
+      return;
+    }
+    if (ev.type === "check_error" || ev.type === "download_error" || ev.type === "install_error") {
+      state.updateDownloadPct = -1;
+      renderUpdateUI();
+      showToast(ev.error || "Update failed", "error");
+      return;
+    }
+    if (ev.type === "up_to_date") {
+      renderUpdateUI();
+      if (ev.force) {
+        showToast(`You're on the latest version (v${state.updateStatus?.current_version || "1.5.0"})`, "success");
+      }
+      return;
+    }
+    if (ev.type === "update_available") {
+      renderUpdateUI();
+      if (ev.force && ev.release?.tag_name) {
+        showToast(`Update ${ev.release.tag_name} is available!`, "success");
+      }
+      return;
+    }
+    renderUpdateUI();
+  };
 
   /* ========================================================================
      Google Drive Cloud Sync (Offline-First, OAuth 2.0 PKCE)
@@ -5754,6 +5985,21 @@
       renderView();
     });
 
+    // In-App GitHub Release Update Controls
+    if (el.updateBannerInfo) el.updateBannerInfo.addEventListener("click", openUpdateNotesModal);
+    if (el.updateStayBtn) el.updateStayBtn.addEventListener("click", dismissCurrentUpdate);
+    if (el.updateNowBtn) el.updateNowBtn.addEventListener("click", triggerUpdateInstall);
+    if (el.profileCheckUpdateBtn) {
+      el.profileCheckUpdateBtn.addEventListener("click", () => checkAppUpdate(true));
+    }
+    if (el.updateNotesStay) el.updateNotesStay.addEventListener("click", dismissCurrentUpdate);
+    if (el.updateNotesInstall) el.updateNotesInstall.addEventListener("click", triggerUpdateInstall);
+    if (el.updateNotesModal) {
+      el.updateNotesModal.addEventListener("click", (e) => {
+        if (e.target === el.updateNotesModal) el.updateNotesModal.classList.add("hidden");
+      });
+    }
+
     // Google Drive Sync Controls (Profile Tab)
     if (el.driveSigninBtn) {
       el.driveSigninBtn.addEventListener("click", () => {
@@ -6888,6 +7134,10 @@
       el.readerView.classList.remove("immersive");
       return true;
     }
+    if (el.updateNotesModal && !el.updateNotesModal.classList.contains("hidden")) {
+      el.updateNotesModal.classList.add("hidden");
+      return true;
+    }
     if (el.bookmarkNoteModal && !el.bookmarkNoteModal.classList.contains("hidden")) {
       el.bookmarkNoteModal.classList.add("hidden");
       state.editingBookmarkId = null;
@@ -6991,4 +7241,6 @@
   fetchLibrary();
   refreshDriveStatus();
   scheduleDriveAutoSync(1800);
+  refreshUpdateStatus();
+  setTimeout(() => checkAppUpdate(false), 2600);
 })();

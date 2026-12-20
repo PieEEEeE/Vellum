@@ -29,6 +29,26 @@
   <!-- ================= APP SHELL (LIBRARY / READING / COLLECTIONS / PROFILE) ================= -->
   <div id="library-view" class="view active">
     <div class="app-shell">
+      <!-- Top GitHub Release Update Bar -->
+      <div id="update-banner" class="update-banner hidden" role="region" aria-label="App update available">
+        <div class="update-banner-inner">
+          <button id="update-banner-info" class="update-banner-info" type="button" title="View release notes">
+            <span class="update-dot" aria-hidden="true"></span>
+            <span class="update-banner-text">
+              <strong id="update-banner-title">UPDATE AVAILABLE</strong>
+              <span id="update-banner-sub">Tap for release notes</span>
+            </span>
+          </button>
+          <div class="update-banner-actions">
+            <button id="update-stay-btn" class="update-stay-btn" type="button">STAY</button>
+            <button id="update-now-btn" class="update-now-btn" type="button">UPDATE</button>
+          </div>
+        </div>
+        <div id="update-progress-track" class="update-progress-track hidden">
+          <div id="update-progress-fill" class="update-progress-fill"></div>
+        </div>
+      </div>
+
       <!-- Top Editorial Header -->
       <header id="app-header" class="editorial-header">
         <div class="header-top-row">
@@ -439,6 +459,17 @@
                 <button class="seg-pill-btn" data-val="false" type="button">OFF</button>
                 <button class="seg-pill-btn" data-val="true" type="button">ON</button>
               </div>
+            </div>
+          </div>
+
+          <div id="app-updates-card" class="pref-card">
+            <div class="pref-card-title">APP &amp; UPDATES</div>
+            <div class="pref-row">
+              <div>
+                <div class="pref-name">Vellum Version</div>
+                <div id="profile-app-version" class="pref-desc">v1.5.0 · GitHub Releases</div>
+              </div>
+              <button id="profile-check-update-btn" class="secondary-pill-btn compact-cta" type="button">CHECK NOW</button>
             </div>
           </div>
 
@@ -1115,6 +1146,19 @@
           <button id="audiobook-submit" class="cta-pill-btn compact-cta" type="submit" disabled>IMPORT</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Update Release Notes Modal -->
+  <div id="update-notes-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="update-notes-title">
+    <div class="modal-card">
+      <h3 id="update-notes-title">Vellum Update Available</h3>
+      <p id="update-notes-meta">New release available on GitHub</p>
+      <div id="update-notes-body" class="update-notes-body"></div>
+      <div class="modal-actions">
+        <button id="update-notes-stay" class="secondary-pill-btn" type="button">STAY ON CURRENT</button>
+        <button id="update-notes-install" class="cta-pill-btn compact-cta" type="button">UPDATE NOW</button>
+      </div>
     </div>
   </div>
 

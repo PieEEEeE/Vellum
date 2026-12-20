@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> pendingFileCallback;
     private NativePdfRenderer nativePdfRenderer;
     private GoogleDriveSync googleDriveSync;
+    private AppUpdater appUpdater;
     private volatile int serverPort = -1;
     private volatile boolean pageLoaded = false;
     private volatile boolean volumeKeysPaging = false;
@@ -76,6 +77,7 @@ public class MainActivity extends Activity {
         }
         nativePdfRenderer = new NativePdfRenderer(dataDir);
         googleDriveSync = new GoogleDriveSync(this, dataDir);
+        appUpdater = new AppUpdater(this);
 
         FrameLayout root = new FrameLayout(this);
         root.setFitsSystemWindows(true);
@@ -209,9 +211,20 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (appUpdater != null && appUpdater.handleInstallCallbackIntent(this, intent, this::dispatchUpdateEvent)) {
+            return;
+        }
         captureExternalIntent(intent);
         consumePendingOAuthRedirect();
         consumePendingExternalUri();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (appUpdater != null) {
+            appUpdater.resumePendingInstallIfPermitted(this, this::dispatchUpdateEvent);
+        }
     }
 
     @SuppressWarnings("deprecation")
@@ -249,6 +262,18 @@ public class MainActivity extends Activity {
             if (webView == null) return;
             webView.evaluateJavascript(
                     "(function(){ if (window.vellumOnDriveEvent) { try { window.vellumOnDriveEvent(JSON.parse(" + quoted + ")); } catch(e){} } })()",
+                    null
+            );
+        });
+    }
+
+    private void dispatchUpdateEvent(final JSONObject payload) {
+        if (payload == null) return;
+        final String quoted = JSONObject.quote(payload.toString());
+        runOnUiThread(() -> {
+            if (webView == null) return;
+            webView.evaluateJavascript(
+                    "(function(){ if (window.vellumOnUpdateEvent) { try { window.vellumOnUpdateEvent(JSON.parse(" + quoted + ")); } catch(e){} } })()",
                     null
             );
         });
@@ -803,6 +828,43 @@ public class MainActivity extends Activity {
                         fileName,
                         syncKey,
                         MainActivity.this::dispatchDriveEvent
+                );
+            }
+        }
+
+        @JavascriptInterface
+        public boolean hasAppUpdater() {
+            return appUpdater != null;
+        }
+
+        @JavascriptInterface
+        public String updateGetStatus() {
+            return appUpdater != null ? appUpdater.buildStatusJson().toString() : "{\"available\":false}";
+        }
+
+        @JavascriptInterface
+        public void updateCheck(final boolean force) {
+            if (appUpdater != null) {
+                appUpdater.checkForUpdateAsync(force, MainActivity.this::dispatchUpdateEvent);
+            }
+        }
+
+        @JavascriptInterface
+        public void updateDismiss(final String tagName) {
+            if (appUpdater != null) {
+                appUpdater.dismissVersion(tagName);
+            }
+        }
+
+        @JavascriptInterface
+        public void updateInstall(final String apkUrl, final String htmlUrl, final String tagName) {
+            if (appUpdater != null) {
+                appUpdater.startDownloadAndInstall(
+                        MainActivity.this,
+                        apkUrl,
+                        htmlUrl,
+                        tagName,
+                        MainActivity.this::dispatchUpdateEvent
                 );
             }
         }
