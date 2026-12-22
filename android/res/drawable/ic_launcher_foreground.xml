@@ -4,17 +4,26 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Soft drop shadow -->
+    <path
+        android:fillColor="#3C2A0E04"
+        android:pathData="M27,31.8 L42.5,31.8 L54,67.3 L65.5,31.8 L81,31.8 L65.2,76.3 L54,81.8 L42.8,76.3 Z" />
+    <!-- Left open-book V wing (warm ivory) -->
+    <path
+        android:fillColor="#F8F4EC"
+        android:pathData="M27,30 L42.5,30 L54,65.5 L54,80 L42.8,74.5 Z" />
+    <!-- Right open-book V wing (softly shaded parchment) -->
+    <path
+        android:fillColor="#E0D8CA"
+        android:pathData="M81,30 L65.5,30 L54,65.5 L54,80 L65.2,74.5 Z" />
+    <!-- Center spine crease -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M34,76.5 L34,34.5 C34,30.9 36.9,28 40.5,28 L72,28 C73.7,28 75,29.3 75,31 L75,77 C75,78.7 73.7,80 72,80 L40.5,80 C36.9,80 34,77.1 34,73.5 C34,69.9 36.9,67 40.5,67 L75,67"
-        android:strokeWidth="5.2"
-        android:strokeColor="#F4F1EA"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:pathData="M54,65.5 L54,80"
+        android:strokeWidth="0.9"
+        android:strokeColor="#5A763010" />
+    <!-- Floating warm parchment bookmark -->
     <path
-        android:fillColor="#00000000"
-        android:pathData="M45,42 L64,42 M45,51 L60,51"
-        android:strokeWidth="3.8"
-        android:strokeColor="#F4F1EA"
-        android:strokeLineCap="round" />
+        android:fillColor="#EBFFE0BC"
+        android:pathData="M50.2,29 L57.8,29 L57.8,45.8 L54,42.3 L50.2,45.8 Z" />
 </vector>

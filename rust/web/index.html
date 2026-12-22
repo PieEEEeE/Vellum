@@ -32,14 +32,15 @@
       <!-- Top GitHub Release Update Bar -->
       <div id="update-banner" class="update-banner hidden" role="region" aria-label="App update available">
         <div class="update-banner-inner">
-          <button id="update-banner-info" class="update-banner-info" type="button" title="View release notes">
+          <button id="update-banner-info" class="update-banner-info" type="button" title="See changelog">
             <span class="update-dot" aria-hidden="true"></span>
             <span class="update-banner-text">
-              <strong id="update-banner-title">UPDATE AVAILABLE</strong>
-              <span id="update-banner-sub">Tap for release notes</span>
+              <strong id="update-banner-title">NEW VERSION AVAILABLE</strong>
+              <span id="update-banner-sub">Tap to see what's new</span>
             </span>
           </button>
           <div class="update-banner-actions">
+            <button id="update-changelog-btn" class="update-changelog-btn" type="button">SEE CHANGELOG</button>
             <button id="update-stay-btn" class="update-stay-btn" type="button">STAY</button>
             <button id="update-now-btn" class="update-now-btn" type="button">UPDATE</button>
           </div>
@@ -478,9 +479,21 @@
             <div class="pref-row">
               <div>
                 <div class="pref-name">Vellum Version</div>
-                <div id="profile-app-version" class="pref-desc">v1.5.2 · GitHub Releases</div>
+                <div id="profile-app-version" class="pref-desc">v1.5.3 · GitHub Releases</div>
               </div>
               <button id="profile-check-update-btn" class="secondary-pill-btn compact-cta" type="button">CHECK NOW</button>
+            </div>
+            <div id="profile-update-prompt" class="profile-update-prompt hidden">
+              <div class="profile-update-prompt-head">
+                <span class="update-dot" aria-hidden="true"></span>
+                <strong id="profile-update-prompt-title">NEW VERSION AVAILABLE</strong>
+              </div>
+              <div id="profile-update-prompt-sub" class="profile-update-prompt-sub">A newer release is ready on GitHub.</div>
+              <div class="profile-update-prompt-actions">
+                <button id="profile-changelog-btn" class="update-changelog-btn" type="button">SEE CHANGELOG</button>
+                <button id="profile-stay-btn" class="update-stay-btn" type="button">STAY</button>
+                <button id="profile-update-now-btn" class="update-now-btn" type="button">UPDATE</button>
+              </div>
             </div>
           </div>
 
@@ -1172,10 +1185,17 @@
     </div>
   </div>
 
-  <!-- Update Release Notes Modal -->
+  <!-- Update Changelog Modal -->
   <div id="update-notes-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="update-notes-title">
     <div class="modal-card">
-      <h3 id="update-notes-title">Vellum Update Available</h3>
+      <div class="changelog-modal-head">
+        <h3 id="update-notes-title">What's New</h3>
+        <button id="update-notes-close" class="icon-btn" type="button" aria-label="Close changelog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
       <p id="update-notes-meta">New release available on GitHub</p>
       <div id="update-notes-body" class="update-notes-body"></div>
       <div class="modal-actions">

@@ -249,6 +249,7 @@
     updateBannerInfo: document.getElementById("update-banner-info"),
     updateBannerTitle: document.getElementById("update-banner-title"),
     updateBannerSub: document.getElementById("update-banner-sub"),
+    updateChangelogBtn: document.getElementById("update-changelog-btn"),
     updateStayBtn: document.getElementById("update-stay-btn"),
     updateNowBtn: document.getElementById("update-now-btn"),
     updateProgressTrack: document.getElementById("update-progress-track"),
@@ -256,7 +257,14 @@
     appUpdatesCard: document.getElementById("app-updates-card"),
     profileAppVersion: document.getElementById("profile-app-version"),
     profileCheckUpdateBtn: document.getElementById("profile-check-update-btn"),
+    profileUpdatePrompt: document.getElementById("profile-update-prompt"),
+    profileUpdatePromptTitle: document.getElementById("profile-update-prompt-title"),
+    profileUpdatePromptSub: document.getElementById("profile-update-prompt-sub"),
+    profileChangelogBtn: document.getElementById("profile-changelog-btn"),
+    profileStayBtn: document.getElementById("profile-stay-btn"),
+    profileUpdateNowBtn: document.getElementById("profile-update-now-btn"),
     updateNotesModal: document.getElementById("update-notes-modal"),
+    updateNotesClose: document.getElementById("update-notes-close"),
     updateNotesTitle: document.getElementById("update-notes-title"),
     updateNotesMeta: document.getElementById("update-notes-meta"),
     updateNotesBody: document.getElementById("update-notes-body"),
@@ -2115,10 +2123,13 @@
       release: null,
     };
 
-    const curVer = st.current_version || "1.5.0";
+    const curVer = st.current_version || "1.5.3";
+    const rel = st.release;
+    const isDismissed = Boolean(rel && st.dismissed_tag && st.dismissed_tag === rel.tag_name);
+
     if (el.profileAppVersion) {
-      el.profileAppVersion.textContent = st.has_update && st.release
-        ? `v${curVer} · Update ${st.release.tag_name} available`
+      el.profileAppVersion.textContent = st.has_update && rel
+        ? `v${curVer} · New version ${rel.tag_name} available`
         : `v${curVer} · GitHub Releases`;
     }
     if (el.profileCheckUpdateBtn) {
@@ -2130,9 +2141,31 @@
         : "CHECK NOW";
     }
 
+    if (el.profileUpdatePrompt) {
+      const showProfilePrompt = Boolean(st.has_update && rel);
+      el.profileUpdatePrompt.classList.toggle("hidden", !showProfilePrompt);
+      if (showProfilePrompt && rel) {
+        const tag = rel.tag_name || "New Version";
+        if (el.profileUpdatePromptTitle) {
+          el.profileUpdatePromptTitle.textContent = `NEW VERSION · ${tag.toUpperCase()}`;
+        }
+        if (el.profileUpdatePromptSub) {
+          const sizeLabel = rel.apk_size > 0 ? `${formatBytes(rel.apk_size)} · ` : "";
+          el.profileUpdatePromptSub.textContent = `${sizeLabel}Installed: v${curVer}`;
+        }
+        if (el.profileUpdateNowBtn) {
+          el.profileUpdateNowBtn.disabled = Boolean(st.downloading);
+          el.profileUpdateNowBtn.textContent =
+            st.downloading && state.updateDownloadPct >= 0 ? `${state.updateDownloadPct}%` : "UPDATE";
+        }
+        if (el.profileStayBtn) {
+          el.profileStayBtn.disabled = Boolean(st.downloading);
+          el.profileStayBtn.classList.toggle("hidden", isDismissed);
+        }
+      }
+    }
+
     if (!el.updateBanner) return;
-    const rel = st.release;
-    const isDismissed = Boolean(rel && st.dismissed_tag && st.dismissed_tag === rel.tag_name);
     const shouldShow = Boolean(st.has_update && rel && (!isDismissed || st.downloading));
     el.updateBanner.classList.toggle("hidden", !shouldShow);
     if (!shouldShow || !rel) return;
@@ -2147,19 +2180,21 @@
         el.updateNowBtn.textContent = pct >= 100 ? "INSTALLING" : `${pct}%`;
       }
       if (el.updateStayBtn) el.updateStayBtn.disabled = true;
+      if (el.updateChangelogBtn) el.updateChangelogBtn.disabled = true;
       if (el.updateProgressTrack) el.updateProgressTrack.classList.remove("hidden");
       if (el.updateProgressFill) el.updateProgressFill.style.width = `${pct}%`;
     } else {
-      if (el.updateBannerTitle) el.updateBannerTitle.textContent = `UPDATE AVAILABLE · ${tag.toUpperCase()}`;
+      if (el.updateBannerTitle) el.updateBannerTitle.textContent = `NEW VERSION · ${tag.toUpperCase()}`;
       if (el.updateBannerSub) {
         const sizeLabel = rel.apk_size > 0 ? `${formatBytes(rel.apk_size)} · ` : "";
-        el.updateBannerSub.textContent = `${sizeLabel}Current v${curVer} · Tap for notes`;
+        el.updateBannerSub.textContent = `${sizeLabel}Current v${curVer}`;
       }
       if (el.updateNowBtn) {
         el.updateNowBtn.disabled = false;
         el.updateNowBtn.textContent = "UPDATE";
       }
       if (el.updateStayBtn) el.updateStayBtn.disabled = false;
+      if (el.updateChangelogBtn) el.updateChangelogBtn.disabled = false;
       if (el.updateProgressTrack) el.updateProgressTrack.classList.add("hidden");
     }
   }
@@ -2212,17 +2247,63 @@
     }
   }
 
+  function formatChangelogMarkdown(rawText) {
+    const src = String(rawText || "").replace(/\r\n/g, "\n").trim();
+    if (!src) return `<p>A new version of Vellum is available on GitHub.</p>`;
+    const formatInline = (line) =>
+      escapeHtml(line)
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+
+    const lines = src.split("\n");
+    const out = [];
+    let inList = false;
+    const closeList = () => {
+      if (inList) {
+        out.push("</ul>");
+        inList = false;
+      }
+    };
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || /^-{3,}$/.test(line)) {
+        closeList();
+        continue;
+      }
+      const headingMatch = line.match(/^#{1,4}\s+(.+)$/);
+      if (headingMatch) {
+        closeList();
+        out.push(`<h4>${formatInline(headingMatch[1])}</h4>`);
+        continue;
+      }
+      const bulletMatch = line.match(/^[-*•]\s+(.+)$/) || line.match(/^\d+\.\s+(.+)$/);
+      if (bulletMatch) {
+        if (!inList) {
+          out.push("<ul>");
+          inList = true;
+        }
+        out.push(`<li>${formatInline(bulletMatch[1])}</li>`);
+        continue;
+      }
+      closeList();
+      out.push(`<p>${formatInline(line)}</p>`);
+    }
+    closeList();
+    return out.join("");
+  }
+
   function openUpdateNotesModal() {
     const rel = state.updateStatus?.release;
     if (!rel || !el.updateNotesModal) return;
-    const curVer = state.updateStatus?.current_version || "1.5.0";
+    const curVer = state.updateStatus?.current_version || "1.5.3";
     if (el.updateNotesTitle) el.updateNotesTitle.textContent = rel.title || `Vellum ${rel.tag_name}`;
     if (el.updateNotesMeta) {
       const sizeStr = rel.apk_size > 0 ? ` · ${formatBytes(rel.apk_size)}` : "";
-      el.updateNotesMeta.textContent = `${rel.tag_name} available (installed: v${curVer})${sizeStr}`;
+      el.updateNotesMeta.textContent = `Changelog for ${rel.tag_name} (installed: v${curVer})${sizeStr}`;
     }
     if (el.updateNotesBody) {
-      el.updateNotesBody.textContent = rel.notes || "A new version of Vellum is available on GitHub.";
+      el.updateNotesBody.innerHTML = formatChangelogMarkdown(rel.notes);
     }
     el.updateNotesModal.classList.remove("hidden");
   }
@@ -6100,10 +6181,17 @@
 
     // In-App GitHub Release Update Controls
     if (el.updateBannerInfo) el.updateBannerInfo.addEventListener("click", openUpdateNotesModal);
+    if (el.updateChangelogBtn) el.updateChangelogBtn.addEventListener("click", openUpdateNotesModal);
     if (el.updateStayBtn) el.updateStayBtn.addEventListener("click", dismissCurrentUpdate);
     if (el.updateNowBtn) el.updateNowBtn.addEventListener("click", triggerUpdateInstall);
     if (el.profileCheckUpdateBtn) {
       el.profileCheckUpdateBtn.addEventListener("click", () => checkAppUpdate(true));
+    }
+    if (el.profileChangelogBtn) el.profileChangelogBtn.addEventListener("click", openUpdateNotesModal);
+    if (el.profileStayBtn) el.profileStayBtn.addEventListener("click", dismissCurrentUpdate);
+    if (el.profileUpdateNowBtn) el.profileUpdateNowBtn.addEventListener("click", triggerUpdateInstall);
+    if (el.updateNotesClose) {
+      el.updateNotesClose.addEventListener("click", () => el.updateNotesModal.classList.add("hidden"));
     }
     if (el.updateNotesStay) el.updateNotesStay.addEventListener("click", dismissCurrentUpdate);
     if (el.updateNotesInstall) el.updateNotesInstall.addEventListener("click", triggerUpdateInstall);
