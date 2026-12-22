@@ -363,12 +363,23 @@
 
               <div class="pref-row">
                 <div>
-                  <div class="pref-name">Sync Book Files</div>
-                  <div class="pref-desc">Upload PDF, EPUB, DOCX &amp; single-file audio to Drive</div>
+                  <div class="pref-name">Sync E-Book Files</div>
+                  <div class="pref-desc">Upload PDF, EPUB &amp; DOCX files to Drive</div>
                 </div>
                 <div class="segmented-pill" id="drive-files-seg">
                   <button class="seg-pill-btn" data-drive-files="false" type="button">OFF</button>
                   <button class="seg-pill-btn" data-drive-files="true" type="button">ON</button>
+                </div>
+              </div>
+
+              <div class="pref-row">
+                <div>
+                  <div class="pref-name">Sync Audiobook Files</div>
+                  <div class="pref-desc">Upload large audio files to Drive (off saves space; progress still syncs)</div>
+                </div>
+                <div class="segmented-pill" id="drive-audio-files-seg">
+                  <button class="seg-pill-btn" data-drive-audio-files="false" type="button">OFF</button>
+                  <button class="seg-pill-btn" data-drive-audio-files="true" type="button">ON</button>
                 </div>
               </div>
 
@@ -467,7 +478,7 @@
             <div class="pref-row">
               <div>
                 <div class="pref-name">Vellum Version</div>
-                <div id="profile-app-version" class="pref-desc">v1.5.1 · GitHub Releases</div>
+                <div id="profile-app-version" class="pref-desc">v1.5.2 · GitHub Releases</div>
               </div>
               <button id="profile-check-update-btn" class="secondary-pill-btn compact-cta" type="button">CHECK NOW</button>
             </div>

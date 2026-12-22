@@ -240,6 +240,7 @@
     driveErrorBox: document.getElementById("drive-error-box"),
     driveAutoSeg: document.getElementById("drive-auto-seg"),
     driveFilesSeg: document.getElementById("drive-files-seg"),
+    driveAudioFilesSeg: document.getElementById("drive-audio-files-seg"),
     driveRemoteBooksWrap: document.getElementById("drive-remote-books-wrap"),
     driveRemoteBooksList: document.getElementById("drive-remote-books-list"),
     driveSignoutBtn: document.getElementById("drive-signout-btn"),
@@ -2344,6 +2345,7 @@
       last_error: "",
       auto_sync: true,
       sync_book_files: false,
+      sync_audio_files: false,
       remote_books: [],
     };
 
@@ -2397,6 +2399,12 @@
       const valStr = st.sync_book_files ? "true" : "false";
       el.driveFilesSeg.querySelectorAll("[data-drive-files]").forEach((btn) => {
         btn.classList.toggle("active", btn.getAttribute("data-drive-files") === valStr);
+      });
+    }
+    if (el.driveAudioFilesSeg) {
+      const valStr = st.sync_audio_files ? "true" : "false";
+      el.driveAudioFilesSeg.querySelectorAll("[data-drive-audio-files]").forEach((btn) => {
+        btn.classList.toggle("active", btn.getAttribute("data-drive-audio-files") === valStr);
       });
     }
 
@@ -6136,8 +6144,9 @@
         btn.addEventListener("click", () => {
           const nextAuto = btn.getAttribute("data-drive-auto") === "true";
           const curFiles = Boolean(state.driveStatus?.sync_book_files);
+          const curAudioFiles = Boolean(state.driveStatus?.sync_audio_files);
           if (hasNativeDriveSync()) {
-            window.VellumAndroid.driveSetOptions(nextAuto, curFiles);
+            window.VellumAndroid.driveSetOptions(nextAuto, curFiles, curAudioFiles);
             refreshDriveStatus();
           }
         });
@@ -6148,12 +6157,32 @@
         btn.addEventListener("click", () => {
           const nextFiles = btn.getAttribute("data-drive-files") === "true";
           const curAuto = state.driveStatus?.auto_sync !== false;
+          const curAudioFiles = Boolean(state.driveStatus?.sync_audio_files);
           if (hasNativeDriveSync()) {
-            window.VellumAndroid.driveSetOptions(curAuto, nextFiles);
+            window.VellumAndroid.driveSetOptions(curAuto, nextFiles, curAudioFiles);
             refreshDriveStatus();
             if (nextFiles && isDeviceOnline()) {
-              showToast("Book file sync enabled — syncing now...");
+              showToast("E-book file sync enabled — syncing now...");
               triggerDriveSync(false);
+            }
+          }
+        });
+      });
+    }
+    if (el.driveAudioFilesSeg) {
+      el.driveAudioFilesSeg.querySelectorAll("[data-drive-audio-files]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const nextAudioFiles = btn.getAttribute("data-drive-audio-files") === "true";
+          const curAuto = state.driveStatus?.auto_sync !== false;
+          const curFiles = Boolean(state.driveStatus?.sync_book_files);
+          if (hasNativeDriveSync()) {
+            window.VellumAndroid.driveSetOptions(curAuto, curFiles, nextAudioFiles);
+            refreshDriveStatus();
+            if (nextAudioFiles && isDeviceOnline()) {
+              showToast("Audiobook file sync enabled — syncing now...");
+              triggerDriveSync(false);
+            } else if (!nextAudioFiles) {
+              showToast("Audiobook file uploads disabled (listening progress still syncs)");
             }
           }
         });

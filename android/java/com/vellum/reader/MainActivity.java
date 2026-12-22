@@ -800,9 +800,13 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void driveSetOptions(final boolean autoSync, final boolean syncBookFiles) {
+        public void driveSetOptions(
+                final boolean autoSync,
+                final boolean syncBookFiles,
+                final boolean syncAudioFiles
+        ) {
             if (googleDriveSync != null) {
-                googleDriveSync.setOptions(autoSync, syncBookFiles);
+                googleDriveSync.setOptions(autoSync, syncBookFiles, syncAudioFiles);
             }
         }
 

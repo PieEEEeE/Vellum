@@ -51,6 +51,7 @@ public final class GoogleDriveSync {
     private static final String KEY_LAST_ERROR = "last_error";
     private static final String KEY_AUTO_SYNC = "auto_sync";
     private static final String KEY_SYNC_BOOK_FILES = "sync_book_files";
+    private static final String KEY_SYNC_AUDIO_FILES = "sync_audio_files";
     private static final String KEY_REMOTE_BOOKS_JSON = "remote_books_json";
     private static final String KEY_CACHED_SNAPSHOT_JSON = "cached_snapshot_json";
 
@@ -99,6 +100,7 @@ public final class GoogleDriveSync {
             obj.put("last_error", prefs.getString(KEY_LAST_ERROR, ""));
             obj.put("auto_sync", prefs.getBoolean(KEY_AUTO_SYNC, true));
             obj.put("sync_book_files", prefs.getBoolean(KEY_SYNC_BOOK_FILES, false));
+            obj.put("sync_audio_files", prefs.getBoolean(KEY_SYNC_AUDIO_FILES, false));
             String remoteRaw = prefs.getString(KEY_REMOTE_BOOKS_JSON, "[]");
             try {
                 obj.put("remote_books", new JSONArray(remoteRaw));
@@ -110,10 +112,11 @@ public final class GoogleDriveSync {
         return obj;
     }
 
-    public void setOptions(boolean autoSync, boolean syncBookFiles) {
+    public void setOptions(boolean autoSync, boolean syncBookFiles, boolean syncAudioFiles) {
         prefs.edit()
                 .putBoolean(KEY_AUTO_SYNC, autoSync)
                 .putBoolean(KEY_SYNC_BOOK_FILES, syncBookFiles)
+                .putBoolean(KEY_SYNC_AUDIO_FILES, syncAudioFiles)
                 .apply();
     }
 
@@ -406,10 +409,11 @@ public final class GoogleDriveSync {
                         );
                     }
 
-                    // Optional: sync book & single-file audiobook binaries to Drive
+                    // Optional: sync e-book and/or single-file audiobook binaries to Drive
                     int uploadedFiles = 0;
                     boolean syncBookFiles = prefs.getBoolean(KEY_SYNC_BOOK_FILES, false);
-                    if (syncBookFiles && localFiles.length() > 0) {
+                    boolean syncAudioFiles = prefs.getBoolean(KEY_SYNC_AUDIO_FILES, false);
+                    if ((syncBookFiles || syncAudioFiles) && localFiles.length() > 0) {
                         String booksFolderId = ensureBooksFolder(token, syncFolderId);
                         JSONArray snapBooks = mergedSnapshot.optJSONArray("books");
                         if (snapBooks != null) {
@@ -424,6 +428,11 @@ public final class GoogleDriveSync {
                             for (int i = 0; i < localFiles.length(); i++) {
                                 JSONObject lf = localFiles.optJSONObject(i);
                                 if (lf == null) continue;
+                                String format = lf.optString("format", "").toLowerCase(Locale.US);
+                                boolean isAudio = "audio".equals(format);
+                                if (isAudio && !syncAudioFiles) continue;
+                                if (!isAudio && !syncBookFiles) continue;
+
                                 String key = lf.optString("sync_key", "");
                                 JSONObject entry = byKey.get(key);
                                 if (entry == null) continue;
