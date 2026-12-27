@@ -293,7 +293,8 @@ public class MainActivity extends Activity {
             }
             String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
             if (sharedText != null && !sharedText.trim().isEmpty()) {
-                String gdocUrl = DiscoverProxy.extractGoogleLinkFromText(sharedText);
+                String bounded = sharedText.length() > 4096 ? sharedText.substring(0, 4096) : sharedText;
+                String gdocUrl = DiscoverProxy.extractGoogleLinkFromText(bounded);
                 if (gdocUrl != null && !gdocUrl.isEmpty()) {
                     pendingSharedGoogleDocUrl = gdocUrl;
                 } else {
@@ -625,6 +626,12 @@ public class MainActivity extends Activity {
                 String docUrl = uri.getQueryParameter("url");
                 String format = uri.getQueryParameter("format");
                 String title = uri.getQueryParameter("title");
+                if (docUrl != null && docUrl.length() > 2048) {
+                    return jsonError(400, "Google Docs URL exceeds maximum length");
+                }
+                if (title != null && title.length() > 160) {
+                    title = title.substring(0, 160);
+                }
                 return jsonOk(DiscoverProxy.importGoogleDoc(docUrl, format, title, serverPort, serverAuthToken));
             }
 
@@ -805,7 +812,9 @@ public class MainActivity extends Activity {
                 if (clip == null || clip.getItemCount() == 0) return "";
                 CharSequence cs = clip.getItemAt(0).coerceToText(MainActivity.this);
                 if (cs == null) return "";
-                String found = DiscoverProxy.extractGoogleLinkFromText(cs.toString());
+                String text = cs.toString();
+                if (text.length() > 4096) text = text.substring(0, 4096);
+                String found = DiscoverProxy.extractGoogleLinkFromText(text);
                 return found != null ? found : "";
             } catch (Exception e) {
                 return "";

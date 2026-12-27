@@ -2143,7 +2143,7 @@
       release: null,
     };
 
-    const curVer = st.current_version || "1.7.0";
+    const curVer = st.current_version || "1.7.1";
     const rel = st.release;
     const isDismissed = Boolean(rel && st.dismissed_tag && st.dismissed_tag === rel.tag_name);
 
@@ -3193,6 +3193,66 @@
     }
   }
 
+  function sanitizeGdocsTitleInput(raw) {
+    return String(raw || "")
+      .replace(/[\u0000-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF/\\"]/g, "")
+      .trim()
+      .slice(0, 120);
+  }
+
+  function extractCanonicalGoogleLinkClient(rawText) {
+    const bounded = String(rawText || "").slice(0, 4096);
+    const match = bounded.match(/(?:https?:\/\/)?(?:docs|drive)\.google\.com\/[A-Za-z0-9_./?=&%+-]{1,1024}/i);
+    if (!match) return { url: "", error: "" };
+    let candidate = match[0].trim().replace(/[.,;)]+$/, "");
+    if (candidate.includes("@") || candidate.includes("\\")) {
+      return { url: "", error: "Blocked suspicious characters in link." };
+    }
+    if (/^http:\/\//i.test(candidate)) {
+      candidate = "https://" + candidate.slice(7);
+    } else if (!/^https:\/\//i.test(candidate)) {
+      candidate = "https://" + candidate;
+    }
+    let parsed;
+    try {
+      parsed = new URL(candidate);
+    } catch (_) {
+      return { url: "", error: "Invalid Google Docs URL format." };
+    }
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password || (parsed.port && parsed.port !== "443")) {
+      return { url: "", error: "Only standard HTTPS Google Docs links are allowed." };
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (host === "docs.google.com") {
+      if (parsed.pathname.includes("/document/d/e/")) {
+        return {
+          url: "",
+          error:
+            "Published web links (/d/e/.../pub) don't support direct export. In Google Docs, tap Share → Copy link (/document/d/...) and try again.",
+        };
+      }
+      const m = parsed.pathname.match(/^\/document\/(?:u\/\d{1,3}\/)?d\/([A-Za-z0-9_-]{10,128})(?:\/.*)?$/);
+      if (m) {
+        return { url: `https://docs.google.com/document/d/${m[1]}/edit`, error: "" };
+      }
+      return { url: "", error: "Could not find a Google Docs ID in that link." };
+    }
+    if (host === "drive.google.com") {
+      const m = parsed.pathname.match(/^\/file\/(?:u\/\d{1,3}\/)?d\/([A-Za-z0-9_-]{10,128})(?:\/.*)?$/);
+      if (m) {
+        return { url: `https://drive.google.com/file/d/${m[1]}/view`, error: "" };
+      }
+      if (parsed.pathname === "/open" || parsed.pathname === "/uc") {
+        const qId = parsed.searchParams.get("id") || "";
+        if (/^[A-Za-z0-9_-]{10,128}$/.test(qId)) {
+          return { url: `https://drive.google.com/file/d/${qId}/view`, error: "" };
+        }
+      }
+      return { url: "", error: "Could not find a Google Drive file ID in that link." };
+    }
+    return { url: "", error: "Only docs.google.com or drive.google.com links are allowed." };
+  }
+
   async function pasteGoogleDocsLink() {
     let pasted = "";
     if (window.VellumAndroid && typeof window.VellumAndroid.getClipboardGoogleLink === "function") {
@@ -3205,19 +3265,20 @@
         pasted = (await navigator.clipboard.readText()) || "";
       } catch (_) {}
     }
-    if (pasted.trim()) {
-      el.gdocsUrlInput.value = pasted.trim();
+    const { url: canonical } = extractCanonicalGoogleLinkClient(pasted);
+    if (canonical) {
+      el.gdocsUrlInput.value = canonical;
       setGdocsError("");
       el.gdocsUrlInput.focus();
       showToast("Pasted Google Docs link");
     } else {
-      showToast("No Google Docs link found on clipboard", "error");
+      showToast("No valid Google Docs link found on clipboard", "error");
     }
   }
 
   async function submitGoogleDocsImport() {
     const rawUrl = (el.gdocsUrlInput.value || "").trim();
-    const customTitle = (el.gdocsTitleInput.value || "").trim();
+    const customTitle = sanitizeGdocsTitleInput(el.gdocsTitleInput.value);
     const selectedFmtInput = el.gdocsForm.querySelector('input[name="gdocs_format"]:checked');
     const format = selectedFmtInput ? selectedFmtInput.value : "epub";
 
@@ -3227,11 +3288,17 @@
       return;
     }
 
-    if (!/(?:docs|drive)\.google\.com\//i.test(rawUrl)) {
-      setGdocsError("That doesn't look like a Google Docs or Google Drive link (docs.google.com/document/d/...).");
+    const { url: canonicalUrl, error: parseErr } = extractCanonicalGoogleLinkClient(rawUrl);
+    if (!canonicalUrl) {
+      setGdocsError(
+        parseErr ||
+          "That doesn't look like a valid Google Docs or Google Drive link (docs.google.com/document/d/...)."
+      );
       el.gdocsUrlInput.focus();
       return;
     }
+    // Display the sanitized canonical URL so the user always sees the exact link being fetched
+    el.gdocsUrlInput.value = canonicalUrl;
 
     if (!isDeviceOnline()) {
       if (el.gdocsOfflineNotice) el.gdocsOfflineNotice.classList.remove("hidden");
@@ -3251,7 +3318,7 @@
     el.uploadStatusText.textContent = `IMPORTING GOOGLE DOC (${format.toUpperCase()})...`;
 
     try {
-      const params = new URLSearchParams({ url: rawUrl, format });
+      const params = new URLSearchParams({ url: canonicalUrl, format });
       if (customTitle) params.set("title", customTitle);
       const res = await fetch(`/android-discover/import-gdoc?${params.toString()}`);
       let payload = {};
