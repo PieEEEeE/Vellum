@@ -2123,7 +2123,7 @@
       release: null,
     };
 
-    const curVer = st.current_version || "1.6.0";
+    const curVer = st.current_version || "1.6.1";
     const rel = st.release;
     const isDismissed = Boolean(rel && st.dismissed_tag && st.dismissed_tag === rel.tag_name);
 

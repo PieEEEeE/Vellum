@@ -6,6 +6,7 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,6 +17,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
@@ -50,7 +52,9 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST_CODE = 1001;
 
+    private FrameLayout rootLayout;
     private WebView webView;
+    private boolean currentIsDark = true;
     private ValueCallback<Uri[]> pendingFileCallback;
     private NativePdfRenderer nativePdfRenderer;
     private GoogleDriveSync googleDriveSync;
@@ -84,9 +88,21 @@ public class MainActivity extends Activity {
         googleDriveSync = new GoogleDriveSync(this, dataDir);
         appUpdater = new AppUpdater(this);
 
-        FrameLayout root = new FrameLayout(this);
-        root.setFitsSystemWindows(true);
-        root.setBackgroundColor(Color.parseColor("#0A0A0B"));
+        rootLayout = new FrameLayout(this);
+        rootLayout.setBackgroundColor(Color.parseColor("#0A0A0B"));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            rootLayout.setOnApplyWindowInsetsListener((v, insets) -> {
+                Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars()
+                                | WindowInsets.Type.displayCutout()
+                                | WindowInsets.Type.ime()
+                );
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        } else {
+            rootLayout.setFitsSystemWindows(true);
+        }
 
         webView = new WebView(this);
         webView.setLayoutParams(new FrameLayout.LayoutParams(
@@ -196,8 +212,9 @@ public class MainActivity extends Activity {
             }
         });
 
-        root.addView(webView);
-        setContentView(root);
+        rootLayout.addView(webView);
+        setContentView(rootLayout);
+        applySystemBarTheme(currentIsDark);
 
         captureExternalIntent(getIntent());
 
@@ -239,8 +256,17 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        applySystemBarTheme(currentIsDark);
         if (appUpdater != null) {
             appUpdater.resumePendingInstallIfPermitted(this, this::dispatchUpdateEvent);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            applySystemBarTheme(currentIsDark);
         }
     }
 
@@ -970,19 +996,32 @@ public class MainActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     private void applySystemBarTheme(boolean isDark) {
+        currentIsDark = isDark;
         int bgColor = Color.parseColor(isDark ? "#0A0A0B" : "#F6F5F0");
         Window window = getWindow();
-        window.setStatusBarColor(bgColor);
-        window.setNavigationBarColor(bgColor);
+        if (Build.VERSION.SDK_INT < 35) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            window.setStatusBarColor(bgColor);
+            window.setNavigationBarColor(bgColor);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setNavigationBarContrastEnforced(false);
+        }
 
         View decor = window.getDecorView();
         decor.setBackgroundColor(bgColor);
+        if (rootLayout != null) {
+            rootLayout.setBackgroundColor(bgColor);
+        }
         if (webView != null) {
             webView.setBackgroundColor(bgColor);
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             WindowInsetsController controller = window.getInsetsController();
+            if (controller == null) {
+                controller = decor.getWindowInsetsController();
+            }
             if (controller != null) {
                 int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                         | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
