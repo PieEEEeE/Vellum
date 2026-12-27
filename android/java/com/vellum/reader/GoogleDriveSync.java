@@ -27,6 +27,8 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public final class GoogleDriveSync {
     public static final String CLIENT_ID =
@@ -67,6 +69,7 @@ public final class GoogleDriveSync {
     private final Context appContext;
     private final File dataDir;
     private final SharedPreferences prefs;
+    private final ExecutorService executor = Executors.newFixedThreadPool(2);
     private final Object syncLock = new Object();
     private volatile boolean syncing = false;
 
@@ -76,6 +79,32 @@ public final class GoogleDriveSync {
         this.prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
 
+    public void shutdown() {
+        executor.shutdownNow();
+    }
+
+    private String readSecretToken(String key) {
+        String raw = prefs.getString(key, "");
+        if (raw == null || raw.isEmpty()) return "";
+        String plain = SecureTokenStore.decrypt(raw);
+        if (!plain.isEmpty() && !SecureTokenStore.isEncrypted(raw)) {
+            // Transparently upgrade legacy plaintext token to Keystore AES-256-GCM
+            String encrypted = SecureTokenStore.encrypt(plain);
+            if (SecureTokenStore.isEncrypted(encrypted)) {
+                prefs.edit().putString(key, encrypted).apply();
+            }
+        }
+        return plain;
+    }
+
+    private void putSecretToken(SharedPreferences.Editor ed, String key, String plaintext) {
+        if (plaintext == null || plaintext.isEmpty()) {
+            ed.remove(key);
+        } else {
+            ed.putString(key, SecureTokenStore.encrypt(plaintext));
+        }
+    }
+
     public static boolean isOAuthRedirect(Uri uri) {
         return uri != null
                 && REDIRECT_SCHEME.equals(uri.getScheme())
@@ -83,9 +112,9 @@ public final class GoogleDriveSync {
     }
 
     public boolean isSignedIn() {
-        String rt = prefs.getString(KEY_REFRESH_TOKEN, "");
-        String at = prefs.getString(KEY_ACCESS_TOKEN, "");
-        return (rt != null && !rt.isEmpty()) || (at != null && !at.isEmpty());
+        String rt = readSecretToken(KEY_REFRESH_TOKEN);
+        String at = readSecretToken(KEY_ACCESS_TOKEN);
+        return !rt.isEmpty() || !at.isEmpty();
     }
 
     public JSONObject buildStatusJson() {
@@ -171,7 +200,7 @@ public final class GoogleDriveSync {
     }
 
     public void handleOAuthRedirectAsync(final Uri uri, final EventListener listener) {
-        new Thread(() -> {
+        executor.execute(() -> {
             try {
                 String err = uri.getQueryParameter("error");
                 if (err != null && !err.isEmpty()) {
@@ -219,9 +248,9 @@ public final class GoogleDriveSync {
                 }
 
                 SharedPreferences.Editor ed = prefs.edit();
-                ed.putString(KEY_ACCESS_TOKEN, accessToken);
+                putSecretToken(ed, KEY_ACCESS_TOKEN, accessToken);
                 if (!refreshToken.isEmpty()) {
-                    ed.putString(KEY_REFRESH_TOKEN, refreshToken);
+                    putSecretToken(ed, KEY_REFRESH_TOKEN, refreshToken);
                 }
                 ed.putLong(KEY_EXPIRES_AT, System.currentTimeMillis() + (expiresIn * 1000L));
                 ed.remove(KEY_PKCE_VERIFIER);
@@ -241,14 +270,14 @@ public final class GoogleDriveSync {
                 prefs.edit().putString(KEY_LAST_ERROR, msg).apply();
                 notifyError("auth_error", msg, listener);
             }
-        }, "vellum-gdrive-auth").start();
+        });
     }
 
     public void signOutAsync(final EventListener listener) {
-        new Thread(() -> {
-            String rt = prefs.getString(KEY_REFRESH_TOKEN, "");
-            String at = prefs.getString(KEY_ACCESS_TOKEN, "");
-            String toRevoke = (rt != null && !rt.isEmpty()) ? rt : at;
+        executor.execute(() -> {
+            String rt = readSecretToken(KEY_REFRESH_TOKEN);
+            String at = readSecretToken(KEY_ACCESS_TOKEN);
+            String toRevoke = !rt.isEmpty() ? rt : at;
             if (toRevoke != null && !toRevoke.isEmpty()) {
                 try {
                     httpRequest(
@@ -284,17 +313,18 @@ public final class GoogleDriveSync {
                 if (listener != null) listener.onDriveEvent(ev);
             } catch (Exception ignored) {
             }
-        }, "vellum-gdrive-signout").start();
+        });
     }
 
     public void syncNowAsync(
             final int serverPort,
+            final String authToken,
             final String localPrefsJson,
             final String localPrefsUpdatedAt,
             final boolean quiet,
             final EventListener listener
     ) {
-        new Thread(() -> {
+        executor.execute(() -> {
             synchronized (syncLock) {
                 if (syncing) return;
                 if (!isSignedIn()) {
@@ -343,6 +373,7 @@ public final class GoogleDriveSync {
                     JSONArray remoteOnlyBooks;
                     int updatedBooks = 0;
 
+                    Map<String, String> localAuth = localAuthHeaders(authToken);
                     if (remoteSnapshot != null) {
                         HttpResult mergeRes = httpRequest(
                                 "POST",
@@ -350,7 +381,7 @@ public final class GoogleDriveSync {
                                 "application/json",
                                 remoteSnapshot.toString().getBytes(StandardCharsets.UTF_8),
                                 null,
-                                null
+                                localAuth
                         );
                         if (mergeRes.status < 200 || mergeRes.status >= 300) {
                             throw new IOException("Local merge failed (" + mergeRes.status + ")");
@@ -367,7 +398,7 @@ public final class GoogleDriveSync {
                                 null,
                                 null,
                                 null,
-                                null
+                                localAuth
                         );
                         if (snapRes.status < 200 || snapRes.status >= 300) {
                             throw new IOException("Could not read local snapshot (" + snapRes.status + ")");
@@ -505,17 +536,18 @@ public final class GoogleDriveSync {
                     }
                 }
             }
-        }, "vellum-gdrive-sync").start();
+        });
     }
 
     public void downloadBookFromDriveAsync(
             final int serverPort,
+            final String authToken,
             final String driveFileId,
             final String fileName,
             final String syncKey,
             final EventListener listener
     ) {
-        new Thread(() -> {
+        executor.execute(() -> {
             try {
                 if (!isSignedIn()) {
                     throw new IOException("Sign in to Google Drive first");
@@ -557,6 +589,9 @@ public final class GoogleDriveSync {
                 upConn.setReadTimeout(180000);
                 upConn.setChunkedStreamingMode(64 * 1024);
                 upConn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+                if (authToken != null && !authToken.isEmpty()) {
+                    upConn.setRequestProperty("X-Vellum-Token", authToken);
+                }
 
                 byte[] headerBytes = (
                         "--" + boundary + "\r\n"
@@ -597,7 +632,7 @@ public final class GoogleDriveSync {
                                 "application/json",
                                 cachedSnap.getBytes(StandardCharsets.UTF_8),
                                 null,
-                                null
+                                localAuthHeaders(authToken)
                         );
                         if (mergeRes.status >= 200 && mergeRes.status < 300) {
                             JSONObject mergeObj = new JSONObject(mergeRes.body);
@@ -621,19 +656,26 @@ public final class GoogleDriveSync {
                 String msg = e.getMessage() != null ? e.getMessage() : "Could not download book from Google Drive";
                 notifyError("book_download_error", msg, listener);
             }
-        }, "vellum-gdrive-dl").start();
+        });
+    }
+
+    private static Map<String, String> localAuthHeaders(String authToken) {
+        if (authToken == null || authToken.isEmpty()) return null;
+        Map<String, String> h = new HashMap<>();
+        h.put("X-Vellum-Token", authToken);
+        return h;
     }
 
     private String ensureValidAccessToken() throws IOException {
-        String accessToken = prefs.getString(KEY_ACCESS_TOKEN, "");
+        String accessToken = readSecretToken(KEY_ACCESS_TOKEN);
         long expiresAt = prefs.getLong(KEY_EXPIRES_AT, 0L);
-        if (accessToken != null && !accessToken.isEmpty()
+        if (!accessToken.isEmpty()
                 && System.currentTimeMillis() < (expiresAt - 60_000L)) {
             return accessToken;
         }
 
-        String refreshToken = prefs.getString(KEY_REFRESH_TOKEN, "");
-        if (refreshToken == null || refreshToken.isEmpty()) {
+        String refreshToken = readSecretToken(KEY_REFRESH_TOKEN);
+        if (refreshToken.isEmpty()) {
             clearTokensOnly();
             throw new IOException("Google Drive session expired. Please sign in again.");
         }
@@ -668,9 +710,9 @@ public final class GoogleDriveSync {
                 throw new IOException("Google refresh returned no access token");
             }
             SharedPreferences.Editor ed = prefs.edit();
-            ed.putString(KEY_ACCESS_TOKEN, nextAccess);
+            putSecretToken(ed, KEY_ACCESS_TOKEN, nextAccess);
             if (!nextRefresh.isEmpty()) {
-                ed.putString(KEY_REFRESH_TOKEN, nextRefresh);
+                putSecretToken(ed, KEY_REFRESH_TOKEN, nextRefresh);
             }
             ed.putLong(KEY_EXPIRES_AT, System.currentTimeMillis() + (expiresIn * 1000L));
             ed.apply();

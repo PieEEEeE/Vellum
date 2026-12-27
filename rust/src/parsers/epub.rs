@@ -9,6 +9,9 @@ use crate::models::{AppError, BookContent, BookFormat, Chapter, ContentBlock, Te
 use crate::parsers::{count_block_words, title_from_filename};
 
 pub const EPUB_PARSER_VERSION: u8 = 2;
+const MAX_EPUB_ARCHIVE_ENTRIES: usize = 10_000;
+const MAX_EPUB_TEXT_ENTRY_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_EPUB_ASSET_BYTES: u64 = 32 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
 struct ManifestItem {
@@ -50,6 +53,11 @@ pub fn parse_epub(id: &str, file_name: &str, bytes: &[u8]) -> Result<BookContent
     let cursor = std::io::Cursor::new(bytes);
     let mut archive = ZipArchive::new(cursor)
         .map_err(|e| AppError::ParseError(format!("Invalid EPUB archive: {e}")))?;
+    if archive.len() > MAX_EPUB_ARCHIVE_ENTRIES {
+        return Err(AppError::ParseError(
+            "EPUB archive contains too many entries.".to_string(),
+        ));
+    }
 
     let opf_path = find_opf_path(&mut archive)?;
     let opf_dir = parent_dir(&opf_path);
@@ -1230,15 +1238,30 @@ fn unescape_html_entities(text: &str) -> String {
         .unwrap_or(pre)
 }
 
+fn read_bounded_bytes<R: Read>(mut reader: R, limit: u64, name: &str) -> Result<Vec<u8>, AppError> {
+    let mut buf = Vec::new();
+    reader
+        .by_ref()
+        .take(limit + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| AppError::ParseError(format!("Failed to read {name}: {e}")))?;
+    if (buf.len() as u64) > limit {
+        return Err(AppError::ParseError(format!(
+            "EPUB entry '{name}' exceeds safe decompressed size limit."
+        )));
+    }
+    Ok(buf)
+}
+
 fn read_zip_string<R: Read + std::io::Seek>(
     archive: &mut ZipArchive<R>,
     name: &str,
 ) -> Result<Option<String>, AppError> {
     let target_norm = name.replace('\\', "/");
     match archive.by_name(&target_norm) {
-        Ok(mut f) => {
-            let mut content = String::new();
-            f.read_to_string(&mut content).map_err(|e| {
+        Ok(f) => {
+            let bytes = read_bounded_bytes(f, MAX_EPUB_TEXT_ENTRY_BYTES, name)?;
+            let content = String::from_utf8(bytes).map_err(|e| {
                 AppError::ParseError(format!("Failed to read {name} as UTF-8: {e}"))
             })?;
             return Ok(Some(content));
@@ -1267,11 +1290,11 @@ fn read_zip_string<R: Read + std::io::Seek>(
         return Ok(None);
     };
 
-    let mut file = archive
+    let file = archive
         .by_index(idx)
         .map_err(|e| AppError::ParseError(format!("Failed to open {name} in EPUB: {e}")))?;
-    let mut content = String::new();
-    file.read_to_string(&mut content)
+    let bytes = read_bounded_bytes(file, MAX_EPUB_TEXT_ENTRY_BYTES, name)?;
+    let content = String::from_utf8(bytes)
         .map_err(|e| AppError::ParseError(format!("Failed to read {name} as UTF-8: {e}")))?;
     Ok(Some(content))
 }
@@ -1282,10 +1305,8 @@ fn read_zip_bytes<R: Read + std::io::Seek>(
 ) -> Result<Option<Vec<u8>>, AppError> {
     let target_norm = name.replace('\\', "/");
     match archive.by_name(&target_norm) {
-        Ok(mut f) => {
-            let mut buf = Vec::new();
-            f.read_to_end(&mut buf)
-                .map_err(|e| AppError::ParseError(format!("Failed to read {name}: {e}")))?;
+        Ok(f) => {
+            let buf = read_bounded_bytes(f, MAX_EPUB_ASSET_BYTES, name)?;
             return Ok(Some(buf));
         }
         Err(zip::result::ZipError::FileNotFound) => {}
@@ -1312,11 +1333,9 @@ fn read_zip_bytes<R: Read + std::io::Seek>(
         return Ok(None);
     };
 
-    let mut file = archive
+    let file = archive
         .by_index(idx)
         .map_err(|e| AppError::ParseError(format!("Failed to open {name} in EPUB: {e}")))?;
-    let mut buf = Vec::new();
-    file.read_to_end(&mut buf)
-        .map_err(|e| AppError::ParseError(format!("Failed to read {name}: {e}")))?;
+    let buf = read_bounded_bytes(file, MAX_EPUB_ASSET_BYTES, name)?;
     Ok(Some(buf))
 }

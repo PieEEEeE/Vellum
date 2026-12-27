@@ -108,11 +108,11 @@ $JavaFiles = @(
 & $Javac --release 17 -classpath $AndroidJar -d $ClassesDir @JavaFiles
 if ($LASTEXITCODE -ne 0) { throw "javac failed" }
 
-# 4. Dex classes with d8
-Write-Host "`n==> Dexing bytecode with d8..."
+# 4. Dex classes with d8 (release-mode bytecode optimization)
+Write-Host "`n==> Dexing bytecode with d8 (--release)..."
 $ClassFiles = Get-ChildItem -Recurse -Filter "*.class" $ClassesDir | Select-Object -ExpandProperty FullName
 $env:JAVA_HOME = $JdkDir
-& $D8 --min-api 24 --lib $AndroidJar --output $DexDir @ClassFiles
+& $D8 --release --min-api 24 --lib $AndroidJar --output $DexDir @ClassFiles
 if ($LASTEXITCODE -ne 0) { throw "d8 failed" }
 
 # 5. Add classes.dex and native .so libraries into the APK

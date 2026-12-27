@@ -12,7 +12,7 @@ use zip::write::SimpleFileOptions;
 
 use vellum_reader::models::{BookFormat, ContentBlock};
 use vellum_reader::parsers::parse_document;
-use vellum_reader::routes::build_router;
+use vellum_reader::routes::{build_router, build_router_with_token};
 use vellum_reader::storage::LibraryStore;
 
 fn build_sample_docx() -> Vec<u8> {
@@ -1591,4 +1591,200 @@ async fn sync_snapshot_and_two_device_conflict_free_merge() {
 
     let a_after = store_a.get_book(&book_a.id).await.unwrap();
     assert!(a_after.summary.bookmarks.is_empty());
+}
+
+#[tokio::test]
+async fn security_auth_headers_etag_path_validation_and_pdf_range_streaming() {
+    let temp_dir = std::env::temp_dir().join(format!("vellum-sec-test-{}", Uuid::new_v4()));
+    let _guard = TempDirGuard(temp_dir.clone());
+    let store = LibraryStore::init(&temp_dir).await.unwrap();
+
+    let pdf = store
+        .add_book("secure_notes.pdf".to_string(), build_sample_pdf())
+        .await
+        .unwrap();
+    let epub = store
+        .add_book(
+            "secure_atlas.epub".to_string(),
+            build_illustrated_epub(b"\xFF\xD8\xFF\xE0JPG", b"\x89PNG\r\n\x1A\nPNG"),
+        )
+        .await
+        .unwrap();
+
+    let secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_string();
+    let app = build_router_with_token(store, Some(secret.clone()));
+
+    // 1. Unauthenticated /api/* requests must be rejected with 401
+    let unauth = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/books")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unauth.status().as_u16(), 401);
+    assert_eq!(
+        unauth.headers().get("x-content-type-options").unwrap().to_str().unwrap(),
+        "nosniff"
+    );
+
+    // 2. Wrong X-Vellum-Token rejected
+    let wrong_tok = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/books")
+                .header("x-vellum-token", "wrong-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(wrong_tok.status().as_u16(), 401);
+
+    // 3. Valid X-Vellum-Token succeeds
+    let ok_hdr = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/books")
+                .header("x-vellum-token", &secret)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok_hdr.status().as_u16(), 200);
+
+    // 4. /_auth?t=<secret> issues HttpOnly SameSite=Strict cookie and redirects to /
+    let bad_boot = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/_auth?t=nope")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_boot.status().as_u16(), 401);
+
+    let ok_boot = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/_auth?t={secret}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok_boot.status().as_u16(), 302);
+    let set_cookie = ok_boot
+        .headers()
+        .get("set-cookie")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string();
+    assert!(set_cookie.contains(&format!("vellum_sid={secret}")));
+    assert!(set_cookie.contains("HttpOnly"));
+    assert!(set_cookie.contains("SameSite=Strict"));
+
+    // 5. Cookie authenticates subsequent /api/* requests
+    let ok_cookie = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/books")
+                .header("cookie", format!("vellum_sid={secret}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok_cookie.status().as_u16(), 200);
+
+    // 6. Static asset security headers + ETag 304 Not Modified
+    let idx_resp = app
+        .clone()
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(idx_resp.status().as_u16(), 200);
+    assert!(idx_resp.headers().get("content-security-policy").is_some());
+    assert_eq!(
+        idx_resp.headers().get("x-frame-options").unwrap().to_str().unwrap(),
+        "SAMEORIGIN"
+    );
+    let idx_etag = idx_resp.headers().get("etag").unwrap().to_str().unwrap().to_string();
+    let idx_304 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/")
+                .header("if-none-match", &idx_etag)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(idx_304.status().as_u16(), 304);
+
+    // 7. Served EPUB assets carry sandbox CSP
+    let asset_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/books/{}/asset?path=OEBPS%2Fimages%2Fmap.png", epub.id))
+                .header("x-vellum-token", &secret)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(asset_resp.status().as_u16(), 200);
+    assert!(
+        asset_resp
+            .headers()
+            .get("content-security-policy")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("sandbox")
+    );
+
+    // 8. Invalid book ID path traversal rejected
+    let trav_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/books/..%2Fsecret/audio/0")
+                .header("x-vellum-token", &secret)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(trav_resp.status().as_u16(), 400);
+
+    // 9. PDF file endpoint supports streaming HTTP 206 Range requests
+    let pdf_range = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/books/{}/file", pdf.id))
+                .header("x-vellum-token", &secret)
+                .header("range", "bytes=0-15")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(pdf_range.status().as_u16(), 206);
+    let pdf_slice = to_bytes(pdf_range.into_body(), usize::MAX).await.unwrap();
+    assert!(pdf_slice.starts_with(b"%PDF-"));
 }

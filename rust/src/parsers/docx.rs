@@ -8,6 +8,9 @@ use zip::ZipArchive;
 use crate::models::{AppError, BookContent, BookFormat, Chapter, ContentBlock, TextSpan, TocEntry};
 use crate::parsers::{count_block_words, title_from_filename};
 
+const MAX_DOCX_ARCHIVE_ENTRIES: usize = 5_000;
+const MAX_DOCX_XML_BYTES: u64 = 24 * 1024 * 1024;
+
 #[derive(Debug, Default)]
 struct CoreMetadata {
     title: Option<String>,
@@ -47,6 +50,11 @@ pub fn parse_docx(id: &str, file_name: &str, bytes: &[u8]) -> Result<BookContent
     let cursor = std::io::Cursor::new(bytes);
     let mut archive = ZipArchive::new(cursor)
         .map_err(|e| AppError::ParseError(format!("Invalid DOCX archive: {e}")))?;
+    if archive.len() > MAX_DOCX_ARCHIVE_ENTRIES {
+        return Err(AppError::ParseError(
+            "DOCX archive contains too many entries.".to_string(),
+        ));
+    }
 
     let metadata = read_core_metadata(&mut archive);
     let numbering_map = read_numbering_map(&mut archive);
@@ -101,17 +109,30 @@ pub fn parse_docx(id: &str, file_name: &str, bytes: &[u8]) -> Result<BookContent
     })
 }
 
+fn read_bounded_utf8<R: Read>(mut reader: R, limit: u64, name: &str) -> Result<String, AppError> {
+    let mut buf = Vec::new();
+    reader
+        .by_ref()
+        .take(limit + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| AppError::ParseError(format!("Failed to read {name}: {e}")))?;
+    if (buf.len() as u64) > limit {
+        return Err(AppError::ParseError(format!(
+            "DOCX entry '{name}' exceeds safe decompressed size limit."
+        )));
+    }
+    String::from_utf8(buf)
+        .map_err(|e| AppError::ParseError(format!("Failed to read {name} as UTF-8: {e}")))
+}
+
 fn read_zip_entry_string<R: Read + std::io::Seek>(
     archive: &mut ZipArchive<R>,
     name: &str,
 ) -> Result<Option<String>, AppError> {
     let target_norm = name.replace('\\', "/");
     match archive.by_name(&target_norm) {
-        Ok(mut f) => {
-            let mut content = String::new();
-            f.read_to_string(&mut content).map_err(|e| {
-                AppError::ParseError(format!("Failed to read {name} as UTF-8: {e}"))
-            })?;
+        Ok(f) => {
+            let content = read_bounded_utf8(f, MAX_DOCX_XML_BYTES, name)?;
             return Ok(Some(content));
         }
         Err(zip::result::ZipError::FileNotFound) => {}
@@ -138,12 +159,10 @@ fn read_zip_entry_string<R: Read + std::io::Seek>(
         return Ok(None);
     };
 
-    let mut file = archive.by_index(idx).map_err(|e| {
+    let file = archive.by_index(idx).map_err(|e| {
         AppError::ParseError(format!("Failed to open {name} in DOCX: {e}"))
     })?;
-    let mut content = String::new();
-    file.read_to_string(&mut content)
-        .map_err(|e| AppError::ParseError(format!("Failed to read {name} as UTF-8: {e}")))?;
+    let content = read_bounded_utf8(file, MAX_DOCX_XML_BYTES, name)?;
     Ok(Some(content))
 }
 

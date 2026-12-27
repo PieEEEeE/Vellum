@@ -18,6 +18,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
 import android.webkit.ValueCallback;
@@ -43,6 +44,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST_CODE = 1001;
@@ -52,7 +55,9 @@ public class MainActivity extends Activity {
     private NativePdfRenderer nativePdfRenderer;
     private GoogleDriveSync googleDriveSync;
     private AppUpdater appUpdater;
+    private final ExecutorService bgExecutor = Executors.newFixedThreadPool(2);
     private volatile int serverPort = -1;
+    private volatile String serverAuthToken = "";
     private volatile boolean pageLoaded = false;
     private volatile boolean volumeKeysPaging = false;
     private volatile boolean readerActive = false;
@@ -90,12 +95,17 @@ public class MainActivity extends Activity {
         ));
         webView.setBackgroundColor(Color.parseColor("#0A0A0B"));
 
+        CookieManager.getInstance().setAcceptCookie(true);
+
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
-        settings.setAllowFileAccess(true);
-        settings.setAllowContentAccess(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+        settings.setGeolocationEnabled(false);
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
@@ -136,9 +146,11 @@ public class MainActivity extends Activity {
                 if ("127.0.0.1".equals(host) || "localhost".equals(host)) {
                     return false;
                 }
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                } catch (Exception ignored) {
+                if (isSafeExternalWebUri(uri)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (Exception ignored) {
+                    }
                 }
                 return true;
             }
@@ -190,12 +202,17 @@ public class MainActivity extends Activity {
         captureExternalIntent(getIntent());
 
         final String dataDirPath = dataDir.getAbsolutePath();
-        new Thread(() -> {
+        bgExecutor.execute(() -> {
             int port = VellumServer.startServer(dataDirPath);
+            String token = port > 0 ? VellumServer.getAuthToken() : "";
             serverPort = port;
+            serverAuthToken = token != null ? token : "";
             runOnUiThread(() -> {
                 if (port > 0) {
-                    webView.loadUrl("http://127.0.0.1:" + port + "/");
+                    String bootUrl = !serverAuthToken.isEmpty()
+                            ? ("http://127.0.0.1:" + port + "/_auth?t=" + serverAuthToken)
+                            : ("http://127.0.0.1:" + port + "/");
+                    webView.loadUrl(bootUrl);
                 } else {
                     Toast.makeText(
                             MainActivity.this,
@@ -204,7 +221,7 @@ public class MainActivity extends Activity {
                     ).show();
                 }
             });
-        }, "vellum-boot").start();
+        });
     }
 
     @Override
@@ -279,15 +296,22 @@ public class MainActivity extends Activity {
         });
     }
 
+    private static boolean isSafeExternalWebUri(Uri uri) {
+        if (uri == null) return false;
+        String scheme = uri.getScheme();
+        return "https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme);
+    }
+
     private void consumePendingExternalUri() {
         final Uri uri = pendingExternalUri;
         final int port = serverPort;
+        final String token = serverAuthToken;
         if (uri == null || port <= 0 || !pageLoaded) {
             return;
         }
         pendingExternalUri = null;
 
-        new Thread(() -> {
+        bgExecutor.execute(() -> {
             try {
                 String fileName = resolveDisplayName(uri);
                 String boundary = "----VellumBoundary" + System.currentTimeMillis();
@@ -299,6 +323,9 @@ public class MainActivity extends Activity {
                 conn.setReadTimeout(120000);
                 conn.setChunkedStreamingMode(64 * 1024);
                 conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+                if (token != null && !token.isEmpty()) {
+                    conn.setRequestProperty("X-Vellum-Token", token);
+                }
 
                 String safeName = fileName.replace("\"", "_");
                 byte[] headerBytes = (
@@ -354,7 +381,7 @@ public class MainActivity extends Activity {
                         Toast.LENGTH_LONG
                 ).show());
             }
-        }, "vellum-ext-import").start();
+        });
     }
 
     private String resolveDisplayName(Uri uri) {
@@ -408,19 +435,6 @@ public class MainActivity extends Activity {
             }
         }
         return name;
-    }
-
-    private byte[] readUriBytes(Uri uri) throws Exception {
-        try (InputStream is = getContentResolver().openInputStream(uri);
-             ByteArrayOutputStream out = new ByteArrayOutputStream(256 * 1024)) {
-            if (is == null) return null;
-            byte[] buf = new byte[16 * 1024];
-            int n;
-            while ((n = is.read(buf)) != -1) {
-                out.write(buf, 0, n);
-            }
-            return out.toByteArray();
-        }
     }
 
     private WebResourceResponse handleNativePdfRequest(Uri uri) {
@@ -535,7 +549,7 @@ public class MainActivity extends Activity {
                 String iaId = uri.getQueryParameter("ia");
                 String title = uri.getQueryParameter("title");
                 String author = uri.getQueryParameter("author");
-                return jsonOk(DiscoverProxy.importLibriVoxAudio(iaId, title, author, serverPort));
+                return jsonOk(DiscoverProxy.importLibriVoxAudio(iaId, title, author, serverPort, serverAuthToken));
             }
 
             if ("opds".equals(endpoint)) {
@@ -548,7 +562,7 @@ public class MainActivity extends Activity {
                 String fallbackPdf = uri.getQueryParameter("pdf");
                 String iaIds = uri.getQueryParameter("ia");
                 String title = uri.getQueryParameter("title");
-                return jsonOk(DiscoverProxy.importRemoteBook(fileUrl, fallbackPdf, iaIds, title, serverPort));
+                return jsonOk(DiscoverProxy.importRemoteBook(fileUrl, fallbackPdf, iaIds, title, serverPort, serverAuthToken));
             }
 
             return jsonError(404, "Unknown discover endpoint");
@@ -662,13 +676,23 @@ public class MainActivity extends Activity {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_RUNNING_LOW && nativePdfRenderer != null) {
-            nativePdfRenderer.trimMemory();
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            if (nativePdfRenderer != null) {
+                nativePdfRenderer.trimMemory();
+            }
+            DiscoverProxy.clearCache();
         }
     }
 
     @Override
     protected void onDestroy() {
+        bgExecutor.shutdownNow();
+        if (googleDriveSync != null) {
+            googleDriveSync.shutdown();
+        }
+        if (appUpdater != null) {
+            appUpdater.shutdown();
+        }
         if (pendingFileCallback != null) {
             pendingFileCallback.onReceiveValue(null);
             pendingFileCallback = null;
@@ -712,9 +736,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void openExternalUrl(final String urlStr) {
             if (urlStr == null || urlStr.trim().isEmpty()) return;
+            final Uri parsed = Uri.parse(urlStr.trim());
+            if (!isSafeExternalWebUri(parsed)) return;
             runOnUiThread(() -> {
                 try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(urlStr.trim())));
+                    startActivity(new Intent(Intent.ACTION_VIEW, parsed));
                 } catch (Exception ignored) {
                 }
             });
@@ -815,6 +841,7 @@ public class MainActivity extends Activity {
             if (googleDriveSync != null) {
                 googleDriveSync.syncNowAsync(
                         serverPort,
+                        serverAuthToken,
                         prefsJson,
                         prefsUpdatedAt,
                         quiet,
@@ -828,6 +855,7 @@ public class MainActivity extends Activity {
             if (googleDriveSync != null) {
                 googleDriveSync.downloadBookFromDriveAsync(
                         serverPort,
+                        serverAuthToken,
                         driveFileId,
                         fileName,
                         syncKey,

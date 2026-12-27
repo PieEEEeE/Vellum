@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URL;
 import java.net.URLEncoder;
@@ -42,6 +43,10 @@ public final class DiscoverProxy {
     }
 
     private static final LruCache<String, CachedFeed> FEED_CACHE = new LruCache<>(24);
+
+    public static void clearCache() {
+        FEED_CACHE.evictAll();
+    }
 
     private static String getCachedFeed(String key) {
         CachedFeed entry = FEED_CACHE.get(key);
@@ -413,7 +418,8 @@ public final class DiscoverProxy {
             String iaIdRaw,
             String titleHint,
             String authorHint,
-            int serverPort
+            int serverPort,
+            String authToken
     ) throws Exception {
         if (serverPort <= 0) {
             throw new IOException("Local Vellum server is not ready");
@@ -483,7 +489,7 @@ public final class DiscoverProxy {
             throw new IOException("No M4B or MP3 audio tracks available for this recording");
         }
 
-        return streamRemoteAudioToLocalServer(iaId, chosenFiles, titleHint, authorHint, serverPort);
+        return streamRemoteAudioToLocalServer(iaId, chosenFiles, titleHint, authorHint, serverPort, authToken);
     }
 
     private static String streamRemoteAudioToLocalServer(
@@ -491,7 +497,8 @@ public final class DiscoverProxy {
             java.util.List<String> remoteNames,
             String titleHint,
             String authorHint,
-            int serverPort
+            int serverPort,
+            String authToken
     ) throws IOException {
         String boundary = "----VellumAudioStream" + System.currentTimeMillis();
         URL localUrl = new URL("http://127.0.0.1:" + serverPort + "/api/books/upload-audiobook");
@@ -502,6 +509,9 @@ public final class DiscoverProxy {
         localConn.setReadTimeout(300000);
         localConn.setChunkedStreamingMode(64 * 1024);
         localConn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+        if (authToken != null && !authToken.isEmpty()) {
+            localConn.setRequestProperty("X-Vellum-Token", authToken);
+        }
 
         byte[] buf = new byte[64 * 1024];
         try (OutputStream os = localConn.getOutputStream()) {
@@ -660,7 +670,8 @@ public final class DiscoverProxy {
             String fallbackPdfUrl,
             String iaIdsCsv,
             String titleHint,
-            int serverPort
+            int serverPort,
+            String authToken
     ) throws Exception {
         if (serverPort <= 0) {
             throw new IOException("Local Vellum server is not ready");
@@ -668,7 +679,7 @@ public final class DiscoverProxy {
 
         // If importing an Open Library book with Internet Archive IDs, resolve a verified public unencrypted file first
         if (iaIdsCsv != null && !iaIdsCsv.trim().isEmpty()) {
-            return importFromArchiveCandidates(iaIdsCsv.trim(), titleHint, serverPort);
+            return importFromArchiveCandidates(iaIdsCsv.trim(), titleHint, serverPort, authToken);
         }
 
         validateExternalHttpUrl(fileUrl);
@@ -718,10 +729,10 @@ public final class DiscoverProxy {
             }
         }
 
-        return uploadDownloadedBytes(fileBytes, titleHint, ext, serverPort);
+        return uploadDownloadedBytes(fileBytes, titleHint, ext, serverPort, authToken);
     }
 
-    private static String importFromArchiveCandidates(String iaIdsCsv, String titleHint, int serverPort) throws Exception {
+    private static String importFromArchiveCandidates(String iaIdsCsv, String titleHint, int serverPort, String authToken) throws Exception {
         String[] ids = iaIdsCsv.split(",");
         boolean sawRestricted = false;
 
@@ -796,7 +807,7 @@ public final class DiscoverProxy {
                         byte[] bytes = httpGetBytes(dlUrl, MAX_DOWNLOAD_BYTES, CONNECT_TIMEOUT_MS, DOWNLOAD_READ_TIMEOUT_MS);
                         if (bytes != null && bytes.length >= 32 && !looksLikeHtml(bytes)) {
                             String ext = fname.toLowerCase(Locale.US).endsWith(".pdf") ? ".pdf" : ".epub";
-                            return uploadDownloadedBytes(bytes, titleHint, ext, serverPort);
+                            return uploadDownloadedBytes(bytes, titleHint, ext, serverPort, authToken);
                         }
                     } catch (IOException dlErr) {
                         String msg = dlErr.getMessage() != null ? dlErr.getMessage() : "";
@@ -826,7 +837,7 @@ public final class DiscoverProxy {
         return sb.toString();
     }
 
-    private static String uploadDownloadedBytes(byte[] fileBytes, String titleHint, String ext, int serverPort) throws IOException {
+    private static String uploadDownloadedBytes(byte[] fileBytes, String titleHint, String ext, int serverPort, String authToken) throws IOException {
         String finalExt = ext;
         if (fileBytes.length >= 5
                 && fileBytes[0] == '%'
@@ -844,10 +855,10 @@ public final class DiscoverProxy {
             safeBase = safeBase + finalExt;
         }
 
-        return postToLocalUpload(serverPort, safeBase, fileBytes);
+        return postToLocalUpload(serverPort, authToken, safeBase, fileBytes);
     }
 
-    private static String postToLocalUpload(int serverPort, String fileName, byte[] fileBytes) throws IOException {
+    private static String postToLocalUpload(int serverPort, String authToken, String fileName, byte[] fileBytes) throws IOException {
         String boundary = "----VellumDiscover" + System.currentTimeMillis();
         URL url = new URL("http://127.0.0.1:" + serverPort + "/api/books/upload");
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
@@ -856,6 +867,9 @@ public final class DiscoverProxy {
         conn.setConnectTimeout(10000);
         conn.setReadTimeout(30000);
         conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+        if (authToken != null && !authToken.isEmpty()) {
+            conn.setRequestProperty("X-Vellum-Token", authToken);
+        }
 
         String safeName = fileName.replace("\"", "_");
         byte[] headerBytes = (
@@ -1130,8 +1144,8 @@ public final class DiscoverProxy {
         }
         Uri uri = Uri.parse(raw.trim());
         String scheme = uri.getScheme();
-        if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
-            throw new IOException("Only HTTP and HTTPS URLs are supported");
+        if (!"https".equalsIgnoreCase(scheme)) {
+            throw new IOException("Only HTTPS URLs are supported for remote catalogs");
         }
         String host = uri.getHost();
         if (host == null || host.trim().isEmpty()) {
@@ -1140,6 +1154,25 @@ public final class DiscoverProxy {
         String lowerHost = host.trim().toLowerCase(Locale.US);
         if ("localhost".equals(lowerHost) || "127.0.0.1".equals(lowerHost) || "::1".equals(lowerHost)) {
             throw new IOException("Localhost URLs are not allowed for remote catalogs");
+        }
+        try {
+            InetAddress[] addrs = InetAddress.getAllByName(lowerHost);
+            if (addrs == null || addrs.length == 0) {
+                throw new IOException("Unable to resolve host");
+            }
+            for (InetAddress addr : addrs) {
+                if (addr.isAnyLocalAddress()
+                        || addr.isLoopbackAddress()
+                        || addr.isLinkLocalAddress()
+                        || addr.isSiteLocalAddress()
+                        || addr.isMulticastAddress()) {
+                    throw new IOException("Private or local network addresses are not allowed");
+                }
+            }
+        } catch (IOException io) {
+            throw io;
+        } catch (Exception e) {
+            throw new IOException("Could not validate remote host");
         }
     }
 

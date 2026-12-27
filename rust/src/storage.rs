@@ -421,6 +421,9 @@ impl LibraryStore {
         id: &str,
         staged_files: Vec<(String, PathBuf)>,
     ) -> Result<BookSummary, AppError> {
+        if !is_valid_book_id(id) {
+            return Err(AppError::BadRequest("Invalid book ID.".to_string()));
+        }
         if staged_files.is_empty() {
             return Err(AppError::BadRequest(
                 "Please select at least one audio file to add.".to_string(),
@@ -563,6 +566,9 @@ impl LibraryStore {
         track_index: usize,
         duration_secs: f64,
     ) -> Result<BookSummary, AppError> {
+        if !is_valid_book_id(id) {
+            return Err(AppError::BadRequest("Invalid book ID.".to_string()));
+        }
         if !duration_secs.is_finite() || duration_secs <= 0.0 {
             return Err(AppError::BadRequest("Invalid duration.".to_string()));
         }
@@ -620,12 +626,28 @@ impl LibraryStore {
         id: &str,
         track_index: usize,
     ) -> Result<(PathBuf, String, String, u64), AppError> {
+        if !is_valid_book_id(id) {
+            return Err(AppError::BadRequest("Invalid book ID.".to_string()));
+        }
         let book_dir = self.data_dir.join("books").join(id);
-        let raw = tokio::fs::read_to_string(book_dir.join("book.json"))
-            .await
-            .map_err(|_| AppError::NotFound)?;
-        let content: BookContent = serde_json::from_str(&raw)
-            .map_err(|_| AppError::NotFound)?;
+
+        // Fast path: reuse cached BookContent instead of re-reading/re-parsing book.json on every HTTP Range seek
+        let cached_content = {
+            let cache = self.content_cache.read().await;
+            cache.iter().find(|(cid, _)| cid == id).map(|(_, c)| c.clone())
+        };
+        let content = match cached_content {
+            Some(c) => c,
+            None => {
+                let raw = tokio::fs::read_to_string(book_dir.join("book.json"))
+                    .await
+                    .map_err(|_| AppError::NotFound)?;
+                let parsed: BookContent =
+                    serde_json::from_str(&raw).map_err(|_| AppError::NotFound)?;
+                self.put_cached_content(id.to_string(), parsed.clone()).await;
+                parsed
+            }
+        };
         if content.format != BookFormat::Audio {
             return Err(AppError::NotFound);
         }
@@ -633,6 +655,9 @@ impl LibraryStore {
             .audio_tracks
             .get(track_index)
             .ok_or(AppError::NotFound)?;
+        if track.stored_name.contains('/') || track.stored_name.contains('\\') || track.stored_name.contains("..") {
+            return Err(AppError::BadRequest("Invalid audio track path".to_string()));
+        }
         let path = book_dir.join(&track.stored_name);
         let meta = tokio::fs::metadata(&path)
             .await
@@ -646,6 +671,9 @@ impl LibraryStore {
     }
 
     pub async fn get_book(&self, id: &str) -> Result<BookDetailResponse, AppError> {
+        if !is_valid_book_id(id) {
+            return Err(AppError::BadRequest("Invalid book ID.".to_string()));
+        }
         let now = Utc::now();
         let mut summary = {
             let mut books = self.books.write().await;
@@ -742,6 +770,9 @@ impl LibraryStore {
         id: &str,
         asset_path: &str,
     ) -> Result<(String, Vec<u8>), AppError> {
+        if !is_valid_book_id(id) {
+            return Err(AppError::BadRequest("Invalid book ID.".to_string()));
+        }
         let format = {
             let books = self.books.read().await;
             books
@@ -768,6 +799,9 @@ impl LibraryStore {
     }
 
     pub async fn get_book_cover(&self, id: &str) -> Result<(String, Vec<u8>), AppError> {
+        if !is_valid_book_id(id) {
+            return Err(AppError::BadRequest("Invalid book ID.".to_string()));
+        }
         let (format, cover_path) = {
             let books = self.books.read().await;
             let book = books.iter().find(|b| b.id == id).ok_or(AppError::NotFound)?;
@@ -815,7 +849,13 @@ impl LibraryStore {
         Err(AppError::NotFound)
     }
 
-    pub async fn get_original_file(&self, id: &str) -> Result<(BookFormat, String, Vec<u8>), AppError> {
+    pub async fn get_original_file_path(
+        &self,
+        id: &str,
+    ) -> Result<(PathBuf, BookFormat, String, u64), AppError> {
+        if !is_valid_book_id(id) {
+            return Err(AppError::BadRequest("Invalid book ID.".to_string()));
+        }
         let (format, file_name) = {
             let books = self.books.read().await;
             let book = books.iter().find(|b| b.id == id).ok_or(AppError::NotFound)?;
@@ -827,10 +867,10 @@ impl LibraryStore {
             .join("books")
             .join(id)
             .join(format!("original.{}", format.as_str()));
-        let bytes = tokio::fs::read(&path)
+        let meta = tokio::fs::metadata(&path)
             .await
             .map_err(|_| AppError::NotFound)?;
-        Ok((format, file_name, bytes))
+        Ok((path, format, file_name, meta.len()))
     }
 
     pub async fn update_progress(
@@ -969,6 +1009,9 @@ impl LibraryStore {
     }
 
     pub async fn delete_book(&self, id: &str) -> Result<(), AppError> {
+        if !is_valid_book_id(id) {
+            return Err(AppError::BadRequest("Invalid book ID.".to_string()));
+        }
         {
             let mut books = self.books.write().await;
             let before = books.len();
@@ -1497,6 +1540,14 @@ impl LibraryStore {
             .map_err(|e| AppError::StorageError(format!("Failed to save groups: {e}")))?;
         Ok(())
     }
+}
+
+fn is_valid_book_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 fn clean_group_name(raw: &str) -> Result<String, AppError> {

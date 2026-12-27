@@ -12,6 +12,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 public final class NativePdfRenderer {
@@ -104,6 +105,26 @@ public final class NativePdfRenderer {
             return cachedInfoJson;
         }
 
+        // Fast disk-cache hit for large PDFs across app restarts (invalidated by file size + mtime)
+        File pdfFile = new File(new File(booksRoot, bookId), "original.pdf");
+        String fileSig = pdfFile.isFile() ? (pdfFile.length() + ":" + pdfFile.lastModified()) : "";
+        File infoCacheFile = new File(coversCacheDir, bookId + ".info.json");
+        if (!fileSig.isEmpty() && infoCacheFile.isFile() && infoCacheFile.length() > 0) {
+            byte[] rawBytes = readFileBytes(infoCacheFile);
+            if (rawBytes != null) {
+                String raw = new String(rawBytes, StandardCharsets.UTF_8);
+                int nl = raw.indexOf('\n');
+                if (nl > 0 && fileSig.equals(raw.substring(0, nl))) {
+                    String cachedJson = raw.substring(nl + 1);
+                    if (cachedJson.startsWith("{")) {
+                        cachedInfoBookId = bookId;
+                        cachedInfoJson = cachedJson;
+                        return cachedJson;
+                    }
+                }
+            }
+        }
+
         PdfRenderer renderer = ensureOpenLocked(bookId);
         int pageCount = renderer.getPageCount();
         float defaultRatio = 1.414f;
@@ -140,6 +161,12 @@ public final class NativePdfRenderer {
         String json = sb.toString();
         cachedInfoBookId = bookId;
         cachedInfoJson = json;
+        if (!fileSig.isEmpty()) {
+            try (FileOutputStream fos = new FileOutputStream(infoCacheFile)) {
+                fos.write((fileSig + "\n" + json).getBytes(StandardCharsets.UTF_8));
+            } catch (IOException ignored) {
+            }
+        }
         return json;
     }
 

@@ -10,6 +10,7 @@ import android.content.pm.PackageInstaller;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.util.Base64;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -21,6 +22,10 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public final class AppUpdater {
     public static final String REPO_OWNER = "PieEEEeE";
@@ -30,6 +35,7 @@ public final class AppUpdater {
     public static final String RELEASES_WEB_URL =
             "https://github.com/" + REPO_OWNER + "/" + REPO_NAME + "/releases/latest";
     public static final String ACTION_INSTALL_RESULT = "com.vellum.reader.ACTION_INSTALL_RESULT";
+    private static final String EXTRA_INSTALL_NONCE = "com.vellum.reader.EXTRA_INSTALL_NONCE";
 
     private static final String PREFS_NAME = "vellum_app_updater";
     private static final String KEY_LAST_CHECK_MS = "last_check_ms";
@@ -43,8 +49,10 @@ public final class AppUpdater {
 
     private final Context appContext;
     private final SharedPreferences prefs;
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private volatile boolean checking = false;
     private volatile boolean downloading = false;
+    private volatile String activeInstallNonce = null;
     private volatile String pendingDownloadUrl = null;
     private volatile String pendingReleaseHtmlUrl = null;
     private volatile String pendingTag = null;
@@ -52,6 +60,10 @@ public final class AppUpdater {
     public AppUpdater(Context context) {
         this.appContext = context.getApplicationContext();
         this.prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    public void shutdown() {
+        executor.shutdownNow();
     }
 
     public String getCurrentVersionName() {
@@ -122,7 +134,7 @@ public final class AppUpdater {
         }
 
         checking = true;
-        new Thread(() -> {
+        executor.execute(() -> {
             try {
                 String currentVersion = getCurrentVersionName();
                 HttpURLConnection conn = (HttpURLConnection) new URL(LATEST_RELEASE_API).openConnection();
@@ -222,7 +234,7 @@ public final class AppUpdater {
                     emitError("check_error", msg, listener);
                 }
             }
-        }, "vellum-update-check").start();
+        });
     }
 
     public void startDownloadAndInstall(
@@ -290,7 +302,7 @@ public final class AppUpdater {
             final EventListener listener
     ) {
         downloading = true;
-        new Thread(() -> {
+        executor.execute(() -> {
             PackageInstaller.Session session = null;
             int sessionId = -1;
             PackageInstaller installer = appContext.getPackageManager().getPackageInstaller();
@@ -339,10 +351,16 @@ public final class AppUpdater {
 
                 emitProgress(100, totalBytes, totalBytes, tagName, listener);
 
-                // Explicit PendingIntent with FLAG_MUTABLE (required on Android 12–15 for PackageInstaller)
+                // Explicit PendingIntent with FLAG_MUTABLE + per-session CSPRNG nonce to block spoofing
+                byte[] nonceBytes = new byte[24];
+                new SecureRandom().nextBytes(nonceBytes);
+                String nonce = Base64.encodeToString(nonceBytes, Base64.NO_WRAP | Base64.URL_SAFE);
+                activeInstallNonce = nonce;
+
                 Intent callbackIntent = new Intent(activity, MainActivity.class);
                 callbackIntent.setAction(ACTION_INSTALL_RESULT);
                 callbackIntent.setPackage(appContext.getPackageName());
+                callbackIntent.putExtra(EXTRA_INSTALL_NONCE, nonce);
                 int flags = PendingIntent.FLAG_UPDATE_CURRENT;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     flags |= PendingIntent.FLAG_MUTABLE;
@@ -354,6 +372,7 @@ public final class AppUpdater {
                 downloading = false;
                 emitEvent("install_prompted", null, true, listener);
             } catch (Exception e) {
+                activeInstallNonce = null;
                 if (session != null) {
                     try {
                         session.abandon();
@@ -369,11 +388,8 @@ public final class AppUpdater {
                 downloading = false;
                 String msg = e.getMessage() != null ? e.getMessage() : "Could not download update";
                 emitError("download_error", msg, listener);
-                if (htmlUrl != null && !htmlUrl.isEmpty()) {
-                    // Keep link available if user wants browser fallback
-                }
             }
-        }, "vellum-update-dl").start();
+        });
     }
 
     @SuppressWarnings("deprecation")
@@ -381,6 +397,16 @@ public final class AppUpdater {
         if (intent == null || !ACTION_INSTALL_RESULT.equals(intent.getAction())) {
             return false;
         }
+        String expectedNonce = activeInstallNonce;
+        String providedNonce = intent.getStringExtra(EXTRA_INSTALL_NONCE);
+        if (expectedNonce == null || providedNonce == null
+                || !MessageDigest.isEqual(
+                        expectedNonce.getBytes(StandardCharsets.UTF_8),
+                        providedNonce.getBytes(StandardCharsets.UTF_8))) {
+            // Reject spoofed ACTION_INSTALL_RESULT intents sent by external apps
+            return true;
+        }
+
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
@@ -388,11 +414,13 @@ public final class AppUpdater {
                 try {
                     activity.startActivity(confirm);
                 } catch (Exception e) {
+                    activeInstallNonce = null;
                     emitError("install_error", "Could not launch Android installer dialog", listener);
                 }
             }
             return true;
         }
+        activeInstallNonce = null;
         if (status == PackageInstaller.STATUS_SUCCESS) {
             emitEvent("install_done", null, true, listener);
             return true;
@@ -450,7 +478,11 @@ public final class AppUpdater {
     private static HttpURLConnection openFollowingRedirects(String urlStr) throws IOException {
         String current = urlStr;
         for (int hops = 0; hops < 6; hops++) {
-            HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
+            URL parsed = new URL(current);
+            if (!"https".equalsIgnoreCase(parsed.getProtocol())) {
+                throw new IOException("Update downloads must use HTTPS");
+            }
+            HttpURLConnection conn = (HttpURLConnection) parsed.openConnection();
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(120000);
@@ -462,7 +494,7 @@ public final class AppUpdater {
                 if (loc == null || loc.isEmpty()) {
                     throw new IOException("Empty redirect location");
                 }
-                current = new URL(new URL(current), loc).toString();
+                current = new URL(parsed, loc).toString();
                 continue;
             }
             return conn;
@@ -471,7 +503,8 @@ public final class AppUpdater {
     }
 
     private static void openUrlFallback(Activity activity, String url) {
-        final String target = (url != null && !url.trim().isEmpty()) ? url.trim() : RELEASES_WEB_URL;
+        final String candidate = (url != null && !url.trim().isEmpty()) ? url.trim() : RELEASES_WEB_URL;
+        final String target = candidate.startsWith("https://") ? candidate : RELEASES_WEB_URL;
         activity.runOnUiThread(() -> {
             try {
                 activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(target)));

@@ -1,10 +1,12 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, Multipart, Path, Query, State},
-    http::{HeaderMap, Method, StatusCode, header},
-    response::{Html, IntoResponse, Response},
+    extract::{DefaultBodyLimit, Multipart, Path, Query, Request, State},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
     routing::{delete, get, patch, post},
 };
 use serde::{Deserialize, Serialize};
@@ -111,21 +113,28 @@ pub struct AssetQuery {
 }
 
 pub fn build_router(store: LibraryStore) -> Router {
+    build_router_with_token(store, None)
+}
+
+pub fn build_router_with_token(store: LibraryStore, auth_token: Option<String>) -> Router {
     let upload_routes = Router::new()
         .route("/api/books/upload", post(upload_books))
         .route("/api/books/upload-audiobook", post(upload_audiobook))
         .route("/api/books/{id}/tracks", post(append_audiobook_tracks))
         .layer(DefaultBodyLimit::disable());
 
+    let shared_token = Arc::new(auth_token);
+
     Router::new()
         .route("/", get(serve_index))
         .route("/styles.css", get(serve_styles))
         .route("/app.js", get(serve_script))
+        .route("/_auth", get(handle_auth_bootstrap))
         .route("/api/health", get(health_check))
         .route("/api/books", get(list_books))
         .merge(upload_routes)
         .route("/api/books/{id}", get(get_book).delete(delete_book))
-        .route("/api/books/{id}/file", get(serve_original_file))
+        .route("/api/books/{id}/file", get(serve_original_file).head(serve_original_file))
         .route(
             "/api/books/{id}/audio/{track_index}",
             get(serve_audio_track).head(serve_audio_track),
@@ -154,27 +163,184 @@ pub fn build_router(store: LibraryStore) -> Router {
             post(merge_sync_snapshot).layer(DefaultBodyLimit::max(16 * 1024 * 1024)),
         )
         .with_state(store)
+        .layer(middleware::from_fn_with_state(
+            shared_token,
+            security_middleware,
+        ))
 }
 
-async fn serve_index() -> Html<&'static str> {
-    Html(INDEX_HTML)
+async fn handle_auth_bootstrap() -> Response {
+    // Handled directly inside security_middleware when an auth token is configured
+    (StatusCode::FOUND, [(header::LOCATION, "/")]).into_response()
 }
 
-async fn serve_styles() -> impl IntoResponse {
+async fn security_middleware(
+    State(expected_token): State<Arc<Option<String>>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let path = req.uri().path();
+
+    if let Some(expected) = expected_token.as_deref() {
+        // Initial authenticated WebView entry: /_auth?t=<token> -> sets HttpOnly SameSite=Strict cookie & redirects to /
+        if path == "/_auth" {
+            let provided = req
+                .uri()
+                .query()
+                .and_then(|q| {
+                    q.split('&')
+                        .find_map(|pair| pair.strip_prefix("t="))
+                })
+                .unwrap_or("");
+            if !constant_time_eq(provided.as_bytes(), expected.as_bytes()) {
+                return unauthorized_response();
+            }
+            let cookie = format!(
+                "vellum_sid={expected}; Path=/; HttpOnly; SameSite=Strict"
+            );
+            let mut resp = (
+                StatusCode::FOUND,
+                [
+                    (header::LOCATION, "/".to_string()),
+                    (header::SET_COOKIE, cookie),
+                    (header::CACHE_CONTROL, "no-store".to_string()),
+                ],
+            )
+                .into_response();
+            apply_security_headers(&mut resp);
+            return resp;
+        }
+
+        // Gate every /api/* endpoint behind either X-Vellum-Token header or HttpOnly vellum_sid cookie
+        if path.starts_with("/api/") {
+            let header_ok = req
+                .headers()
+                .get("x-vellum-token")
+                .and_then(|v| v.to_str().ok())
+                .map(|v| constant_time_eq(v.trim().as_bytes(), expected.as_bytes()))
+                .unwrap_or(false);
+
+            let cookie_ok = !header_ok
+                && req
+                    .headers()
+                    .get(header::COOKIE)
+                    .and_then(|v| v.to_str().ok())
+                    .map(|raw| {
+                        raw.split(';').any(|part| {
+                            part.trim()
+                                .strip_prefix("vellum_sid=")
+                                .map(|val| {
+                                    constant_time_eq(val.trim().as_bytes(), expected.as_bytes())
+                                })
+                                .unwrap_or(false)
+                        })
+                    })
+                    .unwrap_or(false);
+
+            if !header_ok && !cookie_ok {
+                return unauthorized_response();
+            }
+        }
+    }
+
+    let mut resp = next.run(req).await;
+    apply_security_headers(&mut resp);
+    resp
+}
+
+fn unauthorized_response() -> Response {
+    let mut resp = (
+        StatusCode::UNAUTHORIZED,
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(ErrorBody {
+            error: "Unauthorized".to_string(),
+        }),
+    )
+        .into_response();
+    apply_security_headers(&mut resp);
+    resp
+}
+
+fn apply_security_headers(resp: &mut Response) {
+    let headers = resp.headers_mut();
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    headers.insert(
+        header::X_FRAME_OPTIONS,
+        HeaderValue::from_static("SAMEORIGIN"),
+    );
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff: u8 = 0;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+async fn serve_index(headers: HeaderMap) -> Response {
+    let etag = format!("W/\"html-{}\"", simple_hash_hex(INDEX_HTML));
+    if matches_etag(&headers, &etag) {
+        return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response();
+    }
     (
-        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8".to_string()),
+            (header::ETAG, etag),
+            (header::CACHE_CONTROL, "no-cache".to_string()),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "default-src 'self'; img-src 'self' https: data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'".to_string(),
+            ),
+        ],
+        INDEX_HTML,
+    )
+        .into_response()
+}
+
+async fn serve_styles(headers: HeaderMap) -> Response {
+    let etag = format!("W/\"css-{}\"", simple_hash_hex(STYLES_CSS));
+    if matches_etag(&headers, &etag) {
+        return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response();
+    }
+    (
+        [
+            (header::CONTENT_TYPE, "text/css; charset=utf-8".to_string()),
+            (header::ETAG, etag),
+            (header::CACHE_CONTROL, "no-cache".to_string()),
+        ],
         STYLES_CSS,
     )
+        .into_response()
 }
 
-async fn serve_script() -> impl IntoResponse {
+async fn serve_script(headers: HeaderMap) -> Response {
+    let etag = format!("W/\"js-{}\"", simple_hash_hex(APP_JS));
+    if matches_etag(&headers, &etag) {
+        return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response();
+    }
     (
-        [(
-            header::CONTENT_TYPE,
-            "application/javascript; charset=utf-8",
-        )],
+        [
+            (
+                header::CONTENT_TYPE,
+                "application/javascript; charset=utf-8".to_string(),
+            ),
+            (header::ETAG, etag),
+            (header::CACHE_CONTROL, "no-cache".to_string()),
+        ],
         APP_JS,
     )
+        .into_response()
 }
 
 async fn health_check() -> Json<HealthResponse> {
@@ -522,7 +688,7 @@ async fn serve_original_file(
         return serve_file_with_range(path, mime, file_name, file_len, method, &headers).await;
     }
 
-    let (format, file_name, bytes) = store.get_original_file(&id).await?;
+    let (path, format, file_name, file_len) = store.get_original_file_path(&id).await?;
     let content_type = match format {
         BookFormat::Pdf => "application/pdf",
         BookFormat::Docx => {
@@ -531,16 +697,16 @@ async fn serve_original_file(
         BookFormat::Epub => "application/epub+zip",
         BookFormat::Audio => "audio/mpeg",
     };
-    let disposition = format!("inline; filename=\"{}\"", file_name.replace('"', "_"));
 
-    Ok((
-        [
-            (header::CONTENT_TYPE, content_type.to_string()),
-            (header::CONTENT_DISPOSITION, disposition),
-        ],
-        bytes,
+    serve_file_with_range(
+        path,
+        content_type.to_string(),
+        file_name,
+        file_len,
+        method,
+        &headers,
     )
-        .into_response())
+    .await
 }
 
 async fn serve_audio_track(
@@ -722,6 +888,10 @@ async fn serve_book_asset(
             (header::CONTENT_TYPE, mime),
             (header::ETAG, etag),
             (
+                header::CONTENT_SECURITY_POLICY,
+                "sandbox; default-src 'none'; img-src 'self' data:".to_string(),
+            ),
+            (
                 header::CACHE_CONTROL,
                 "public, max-age=604800, immutable".to_string(),
             ),
@@ -745,6 +915,10 @@ async fn serve_book_cover(
         [
             (header::CONTENT_TYPE, mime),
             (header::ETAG, etag),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "sandbox; default-src 'none'; img-src 'self' data:".to_string(),
+            ),
             (
                 header::CACHE_CONTROL,
                 "public, max-age=604800".to_string(),
