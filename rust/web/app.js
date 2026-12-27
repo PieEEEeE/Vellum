@@ -157,6 +157,7 @@
     appHeader: document.getElementById("app-header"),
     drilldownBackBtn: document.getElementById("drilldown-back-btn"),
     headerTitle: document.getElementById("header-title"),
+    headerThemeBtn: document.getElementById("header-theme-btn"),
     headerSearchBtn: document.getElementById("header-search-btn"),
     headerUploadBtn: document.getElementById("header-upload-btn"),
     headerMoreBtn: document.getElementById("header-more-btn"),
@@ -525,6 +526,13 @@
     const readerIcon = el.themeToggleReader.querySelector(".theme-icon-wrap");
     if (readerIcon) readerIcon.innerHTML = isDark ? sunSvg : moonSvg;
     el.themeToggleReader.title = isDark ? "Switch to Light mode" : "Switch to Dark mode";
+
+    if (el.headerThemeBtn) {
+      el.headerThemeBtn.innerHTML = isDark ? sunSvg : moonSvg;
+      const label = isDark ? "Switch to Light Mode" : "Switch to Dark Mode";
+      el.headerThemeBtn.title = label;
+      el.headerThemeBtn.setAttribute("aria-label", label);
+    }
 
     if (el.welcomeThemeBtn) {
       el.welcomeThemeBtn.textContent = isDark ? "SWITCH TO LIGHT MODE" : "SWITCH TO DARK MODE";
@@ -2143,7 +2151,7 @@
       release: null,
     };
 
-    const curVer = st.current_version || "1.7.1";
+    const curVer = st.current_version || "1.7.2";
     const rel = st.release;
     const isDismissed = Boolean(rel && st.dismissed_tag && st.dismissed_tag === rel.tag_name);
 
@@ -6335,6 +6343,12 @@
 
     el.welcomeThemeBtn.addEventListener("click", toggleTheme);
     el.themeToggleReader.addEventListener("click", toggleTheme);
+    if (el.headerThemeBtn) {
+      el.headerThemeBtn.addEventListener("click", () => {
+        triggerHaptic();
+        toggleTheme();
+      });
+    }
 
     el.headerMoreBtn.addEventListener("click", openOptionsSheet);
     el.layoutToggleBtn.addEventListener("click", () =>
