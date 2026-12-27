@@ -161,6 +161,7 @@
             </div>
             <button id="welcome-upload-btn" class="cta-pill-btn" type="button">ADD YOUR FIRST BOOK</button>
             <div class="welcome-secondary-row">
+              <button id="welcome-gdocs-btn" class="welcome-link-btn" type="button">IMPORT FROM GOOGLE DOCS</button>
               <button id="welcome-theme-btn" class="welcome-link-btn" type="button">SWITCH TO LIGHT MODE</button>
             </div>
           </div>
@@ -479,7 +480,7 @@
             <div class="pref-row">
               <div>
                 <div class="pref-name">Vellum Version</div>
-                <div id="profile-app-version" class="pref-desc">v1.6.1 · GitHub Releases</div>
+                <div id="profile-app-version" class="pref-desc">v1.7.0 · GitHub Releases</div>
               </div>
               <button id="profile-check-update-btn" class="secondary-pill-btn compact-cta" type="button">CHECK NOW</button>
             </div>
@@ -499,6 +500,7 @@
 
           <div class="profile-actions">
             <button id="profile-upload-btn" class="cta-pill-btn" type="button">IMPORT E-BOOK (EPUB / PDF / DOCX)</button>
+            <button id="profile-gdocs-btn" class="secondary-pill-btn full-width" type="button">IMPORT FROM GOOGLE DOCS LINK</button>
             <button id="profile-audiobook-btn" class="secondary-pill-btn full-width" type="button">IMPORT AUDIOBOOK (M4B / MP3 / FLAC)</button>
             <button id="profile-new-group-btn" class="secondary-pill-btn full-width" type="button">CREATE NEW GROUP</button>
           </div>
@@ -981,6 +983,10 @@
             <span id="sheet-theme-text">Switch to Light Mode</span>
             <span id="sheet-theme-badge" class="sheet-meta-badge">DARK</span>
           </button>
+          <button id="sheet-import-gdocs-btn" class="sheet-action-row" type="button">
+            <span>Import from Google Docs Link</span>
+            <span class="sheet-meta-badge">LINK</span>
+          </button>
           <button id="sheet-upload-audiobook-btn" class="sheet-action-row" type="button">
             <span>Upload Audiobook</span>
             <span class="sheet-meta-badge">AUDIO</span>
@@ -1184,6 +1190,132 @@
       </form>
     </div>
   </div>
+
+  <!-- Add to Library Bottom Sheet (Opened from Header + button) -->
+  <div id="add-sheet" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-label="Add to library">
+    <div class="sheet-card">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header-title">Add to Library</div>
+      <div class="sheet-action-list">
+        <button id="add-sheet-file-btn" class="sheet-action-row" type="button">
+          <span>
+            <strong class="sheet-row-title">Import E-Book or File</strong>
+            <span class="sheet-row-sub">Pick EPUB, PDF, DOCX, or audio from device</span>
+          </span>
+          <span class="sheet-meta-badge">FILES</span>
+        </button>
+        <button id="add-sheet-gdocs-btn" class="sheet-action-row" type="button">
+          <span>
+            <strong class="sheet-row-title">Import from Google Docs</strong>
+            <span class="sheet-row-sub">Paste a Google Docs or Drive share link</span>
+          </span>
+          <span class="sheet-meta-badge">LINK</span>
+        </button>
+        <button id="add-sheet-audio-btn" class="sheet-action-row" type="button">
+          <span>
+            <strong class="sheet-row-title">Import Audiobook</strong>
+            <span class="sheet-row-sub">Single .m4b or multi-track chapter audio</span>
+          </span>
+          <span class="sheet-meta-badge">AUDIO</span>
+        </button>
+      </div>
+      <button id="add-sheet-close" class="secondary-pill-btn full-width" type="button">CANCEL</button>
+    </div>
+  </div>
+
+  <!-- Import from Google Docs Native Modal Dialog -->
+  <dialog id="gdocs-modal" class="vellum-dialog" closedby="any" aria-labelledby="gdocs-modal-title">
+    <div class="vellum-dialog-body">
+      <div class="changelog-modal-head">
+        <h1 id="gdocs-modal-title" class="vellum-dialog-title">Import from Google Docs</h1>
+        <button id="gdocs-close-btn" class="icon-btn" type="button" aria-label="Close Google Docs dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <p id="gdocs-url-hint" class="vellum-dialog-desc">
+        Paste any Google Docs link shared as <strong>Anyone with the link (Viewer)</strong>, or share straight from the Google Docs app to Vellum.
+      </p>
+
+      <div id="gdocs-offline-notice" class="gdocs-notice hidden" role="status" aria-live="polite">
+        Internet connection required to fetch from Google Docs. Your saved library remains available offline.
+      </div>
+
+      <form id="gdocs-form" novalidate>
+        <div class="gdocs-field-group">
+          <label class="modal-field-label" for="gdocs-url-input">GOOGLE DOCS LINK <span aria-hidden="true">*</span></label>
+          <div class="gdocs-url-row">
+            <input
+              id="gdocs-url-input"
+              name="url"
+              class="modal-input gdocs-url-input"
+              type="url"
+              inputmode="url"
+              placeholder="https://docs.google.com/document/d/..."
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              enterkeyhint="done"
+              aria-describedby="gdocs-url-hint gdocs-error-msg"
+              autofocus
+              required
+            />
+            <button id="gdocs-paste-btn" class="secondary-pill-btn gdocs-paste-btn" type="button">PASTE</button>
+          </div>
+        </div>
+
+        <fieldset class="gdocs-format-fieldset">
+          <legend class="modal-field-label">IMPORT FORMAT</legend>
+          <div class="gdocs-format-grid">
+            <div class="gdocs-format-option">
+              <input id="gdocs-fmt-epub" class="visually-hidden" type="radio" name="gdocs_format" value="epub" checked />
+              <label for="gdocs-fmt-epub" class="gdocs-format-card">
+                <span class="gdocs-format-name">EPUB</span>
+                <span class="gdocs-format-sub">Best · Reflow</span>
+              </label>
+            </div>
+            <div class="gdocs-format-option">
+              <input id="gdocs-fmt-docx" class="visually-hidden" type="radio" name="gdocs_format" value="docx" />
+              <label for="gdocs-fmt-docx" class="gdocs-format-card">
+                <span class="gdocs-format-name">DOCX</span>
+                <span class="gdocs-format-sub">Word Doc</span>
+              </label>
+            </div>
+            <div class="gdocs-format-option">
+              <input id="gdocs-fmt-pdf" class="visually-hidden" type="radio" name="gdocs_format" value="pdf" />
+              <label for="gdocs-fmt-pdf" class="gdocs-format-card">
+                <span class="gdocs-format-name">PDF</span>
+                <span class="gdocs-format-sub">Exact Pages</span>
+              </label>
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="gdocs-field-group">
+          <label class="modal-field-label" for="gdocs-title-input">CUSTOM TITLE (OPTIONAL)</label>
+          <input
+            id="gdocs-title-input"
+            name="title"
+            class="modal-input"
+            type="text"
+            maxlength="140"
+            placeholder="Leave blank to use Google Doc title"
+            autocomplete="off"
+            enterkeyhint="done"
+          />
+        </div>
+
+        <div id="gdocs-error-msg" class="gdocs-error-msg hidden" role="status" aria-live="polite"></div>
+
+        <div class="modal-actions">
+          <button id="gdocs-cancel-btn" class="secondary-pill-btn" type="button">CANCEL</button>
+          <button id="gdocs-submit-btn" class="cta-pill-btn compact-cta" type="submit">IMPORT DOC</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
 
   <!-- Update Changelog Modal -->
   <div id="update-notes-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="update-notes-title">

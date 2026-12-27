@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.vellum.reader"
-    android:versionCode="11"
-    android:versionName="1.6.1">
+    android:versionCode="12"
+    android:versionName="1.7.0">
 
     <uses-sdk
         android:minSdkVersion="24"
@@ -66,7 +66,7 @@
                 <data android:mimeType="audio/*" />
             </intent-filter>
 
-            <!-- Share PDF, EPUB, DOCX, or Audiobook to Vellum -->
+            <!-- Share PDF, EPUB, DOCX, Audiobook, or Google Docs link to Vellum -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -75,6 +75,7 @@
                 <data android:mimeType="application/x-epub+zip" />
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
                 <data android:mimeType="audio/*" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
     </application>

@@ -837,6 +837,273 @@ public final class DiscoverProxy {
         return sb.toString();
     }
 
+    private static final class DownloadResult {
+        final byte[] bytes;
+        final String contentDisposition;
+        final String contentType;
+        final String finalUrl;
+
+        DownloadResult(byte[] bytes, String contentDisposition, String contentType, String finalUrl) {
+            this.bytes = bytes;
+            this.contentDisposition = contentDisposition;
+            this.contentType = contentType;
+            this.finalUrl = finalUrl;
+        }
+    }
+
+    public static String extractGoogleLinkFromText(String rawText) {
+        if (rawText == null || rawText.trim().isEmpty()) return null;
+        java.util.regex.Pattern p = java.util.regex.Pattern.compile(
+                "(?:https?://)?(?:docs|drive)\\.google\\.com/[^\\s<>\"'()\\]]+",
+                java.util.regex.Pattern.CASE_INSENSITIVE
+        );
+        java.util.regex.Matcher m = p.matcher(rawText);
+        if (m.find()) {
+            String found = m.group().trim();
+            while (found.endsWith(".") || found.endsWith(",") || found.endsWith(";") || found.endsWith(")")) {
+                found = found.substring(0, found.length() - 1);
+            }
+            String low = found.toLowerCase(Locale.US);
+            if (low.startsWith("http://")) {
+                found = "https://" + found.substring(7);
+            } else if (!low.startsWith("https://")) {
+                found = "https://" + found;
+            }
+            return found;
+        }
+        return null;
+    }
+
+    public static String importGoogleDoc(
+            String rawInput,
+            String formatRaw,
+            String titleHint,
+            int serverPort,
+            String authToken
+    ) throws Exception {
+        if (serverPort <= 0) {
+            throw new IOException("Local Vellum server is not ready");
+        }
+        String link = extractGoogleLinkFromText(rawInput);
+        if (link == null || link.isEmpty()) {
+            throw new IOException("Please paste a valid Google Docs link (docs.google.com/document/d/...).");
+        }
+
+        Uri uri = Uri.parse(link);
+        String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.US) : "";
+        String path = uri.getPath() != null ? uri.getPath() : "";
+
+        // Detect "Publish to web" links which do not support /export?format=...
+        if ("docs.google.com".equals(host) && path.contains("/document/d/e/")) {
+            throw new IOException(
+                    "Published web links (/d/e/.../pub) don't support direct export. "
+                            + "In Google Docs, tap Share → Copy link (the /document/d/... link) and try again."
+            );
+        }
+
+        String docId = null;
+        boolean isDriveLink = false;
+
+        if ("docs.google.com".equals(host)) {
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("/document/(?:u/\\d+/)?d/([A-Za-z0-9_-]{10,128})")
+                    .matcher(path);
+            if (m.find()) {
+                docId = m.group(1);
+            }
+        } else if ("drive.google.com".equals(host)) {
+            isDriveLink = true;
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("/file/(?:u/\\d+/)?d/([A-Za-z0-9_-]{10,128})")
+                    .matcher(path);
+            if (m.find()) {
+                docId = m.group(1);
+            } else {
+                String qId = uri.getQueryParameter("id");
+                if (qId != null && qId.matches("[A-Za-z0-9_-]{10,128}")) {
+                    docId = qId;
+                }
+            }
+        }
+
+        if (docId == null || docId.isEmpty()) {
+            throw new IOException("Could not find a Google Docs ID in that link. Copy the full Share link from Google Docs.");
+        }
+
+        String fmt = formatRaw != null ? formatRaw.trim().toLowerCase(Locale.US) : "epub";
+        if (!"epub".equals(fmt) && !"docx".equals(fmt) && !"pdf".equals(fmt)) {
+            fmt = "epub";
+        }
+        String ext = "." + fmt;
+
+        String exportUrl = "https://docs.google.com/document/d/" + docId + "/export?format=" + fmt;
+        DownloadResult res = null;
+        try {
+            res = downloadGoogleExport(exportUrl);
+        } catch (IOException exportErr) {
+            // If the user pasted a drive.google.com link to an uploaded EPUB/PDF/DOCX (not a native Google Doc),
+            // fall back to direct Drive download.
+            if (isDriveLink) {
+                String msg = exportErr.getMessage() != null ? exportErr.getMessage() : "";
+                if (msg.contains("HTTP 400") || msg.contains("HTTP 404") || msg.contains("HTTP 415") || msg.contains("not found")) {
+                    String directUrl = "https://drive.usercontent.google.com/download?id="
+                            + urlEncode(docId) + "&export=download&confirm=t";
+                    res = downloadGoogleExport(directUrl);
+                } else {
+                    throw exportErr;
+                }
+            } else {
+                throw exportErr;
+            }
+        }
+
+        if (res == null || res.bytes == null || res.bytes.length < 32) {
+            throw new IOException("Google Docs returned an empty document.");
+        }
+
+        if (looksLikeHtml(res.bytes)) {
+            throw new IOException(
+                    "This Google Doc isn't publicly shared. In Google Docs, tap Share → General access → "
+                            + "\"Anyone with the link\" (Viewer), then try again."
+            );
+        }
+
+        String cdFilename = parseContentDispositionFilename(res.contentDisposition);
+        String detectedExt = detectDocExtension(res.bytes, cdFilename, res.contentType, ext);
+
+        String baseName;
+        if (titleHint != null && !titleHint.trim().isEmpty()) {
+            baseName = titleHint.trim();
+        } else if (cdFilename != null && !cdFilename.trim().isEmpty()) {
+            baseName = stripKnownDocExt(cdFilename.trim());
+        } else {
+            baseName = "Google_Doc_" + docId.substring(0, Math.min(8, docId.length()));
+        }
+
+        return uploadDownloadedBytes(res.bytes, baseName, detectedExt, serverPort, authToken);
+    }
+
+    private static DownloadResult downloadGoogleExport(String urlStr) throws IOException {
+        String currentUrl = urlStr;
+        for (int redirect = 0; redirect < 8; redirect++) {
+            validateExternalHttpUrl(currentUrl);
+            Uri parsed = Uri.parse(currentUrl);
+            String host = parsed.getHost() != null ? parsed.getHost().toLowerCase(Locale.US) : "";
+            if ("accounts.google.com".equals(host) || host.endsWith(".accounts.google.com")) {
+                throw new IOException(
+                        "This Google Doc is private. In Google Docs, tap Share → General access → "
+                                + "\"Anyone with the link\" (Viewer), then try again."
+                );
+            }
+
+            URL url = new URL(currentUrl);
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            conn.setReadTimeout(DOWNLOAD_READ_TIMEOUT_MS);
+            conn.setRequestProperty("User-Agent", USER_AGENT);
+            conn.setRequestProperty("Accept", "*/*");
+
+            int code = conn.getResponseCode();
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (loc == null || loc.trim().isEmpty()) {
+                    throw new IOException("Google Docs redirect missing Location header");
+                }
+                currentUrl = resolveUrl(currentUrl, loc);
+                continue;
+            }
+
+            if (code == 401 || code == 403) {
+                conn.disconnect();
+                throw new IOException(
+                        "Access denied (HTTP " + code + "). In Google Docs, set Share → General access → "
+                                + "\"Anyone with the link\" (Viewer), then try again."
+                );
+            }
+            if (code == 404) {
+                conn.disconnect();
+                throw new IOException("Google Doc not found (HTTP 404). Check that the link is complete.");
+            }
+            if (code < 200 || code >= 300) {
+                conn.disconnect();
+                throw new IOException("Google Docs returned HTTP " + code);
+            }
+
+            String cd = conn.getHeaderField("Content-Disposition");
+            String ct = conn.getHeaderField("Content-Type");
+            try (InputStream is = conn.getInputStream()) {
+                byte[] bytes = readAll(is, MAX_DOWNLOAD_BYTES);
+                return new DownloadResult(bytes, cd, ct, currentUrl);
+            } finally {
+                conn.disconnect();
+            }
+        }
+        throw new IOException("Too many redirects while downloading Google Doc");
+    }
+
+    private static String parseContentDispositionFilename(String header) {
+        if (header == null || header.trim().isEmpty()) return null;
+        // Prefer RFC 5987 filename*=UTF-8''...
+        java.util.regex.Matcher mStar = java.util.regex.Pattern
+                .compile("filename\\*\\s*=\\s*(?:UTF-8|utf-8)''([^;\\r\\n]+)")
+                .matcher(header);
+        if (mStar.find()) {
+            try {
+                String decoded = java.net.URLDecoder.decode(mStar.group(1).trim(), "UTF-8");
+                if (!decoded.isEmpty()) return decoded;
+            } catch (Exception ignored) {
+            }
+        }
+        java.util.regex.Matcher mQuoted = java.util.regex.Pattern
+                .compile("filename\\s*=\\s*\"([^\"]+)\"")
+                .matcher(header);
+        if (mQuoted.find()) {
+            return mQuoted.group(1).trim();
+        }
+        java.util.regex.Matcher mBare = java.util.regex.Pattern
+                .compile("filename\\s*=\\s*([^;\\r\\n]+)")
+                .matcher(header);
+        if (mBare.find()) {
+            return mBare.group(1).trim();
+        }
+        return null;
+    }
+
+    private static String stripKnownDocExt(String name) {
+        String low = name.toLowerCase(Locale.US);
+        if (low.endsWith(".epub")) return name.substring(0, name.length() - 5);
+        if (low.endsWith(".docx")) return name.substring(0, name.length() - 5);
+        if (low.endsWith(".pdf")) return name.substring(0, name.length() - 4);
+        return name;
+    }
+
+    private static String detectDocExtension(byte[] bytes, String filename, String contentType, String fallbackExt) {
+        if (bytes.length >= 5
+                && bytes[0] == '%'
+                && bytes[1] == 'P'
+                && bytes[2] == 'D'
+                && bytes[3] == 'F'
+                && bytes[4] == '-') {
+            return ".pdf";
+        }
+        if (filename != null) {
+            String low = filename.toLowerCase(Locale.US);
+            if (low.endsWith(".epub")) return ".epub";
+            if (low.endsWith(".docx")) return ".docx";
+            if (low.endsWith(".pdf")) return ".pdf";
+        }
+        if (contentType != null) {
+            String ct = contentType.toLowerCase(Locale.US);
+            if (ct.contains("application/pdf")) return ".pdf";
+            if (ct.contains("application/epub")) return ".epub";
+            if (ct.contains("wordprocessingml")) return ".docx";
+        }
+        return fallbackExt;
+    }
+
     private static String uploadDownloadedBytes(byte[] fileBytes, String titleHint, String ext, int serverPort, String authToken) throws IOException {
         String finalExt = ext;
         if (fileBytes.length >= 5

@@ -3,6 +3,7 @@ package com.vellum.reader;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -67,6 +68,7 @@ public class MainActivity extends Activity {
     private volatile boolean readerActive = false;
     private Uri pendingExternalUri;
     private Uri pendingOAuthRedirectUri;
+    private String pendingSharedGoogleDocUrl;
     private TextToSpeech ttsEngine;
     private volatile boolean ttsReady = false;
     private volatile boolean ttsInitRequested = false;
@@ -177,6 +179,7 @@ public class MainActivity extends Activity {
                 pageLoaded = true;
                 consumePendingOAuthRedirect();
                 consumePendingExternalUri();
+                consumePendingSharedGoogleDoc();
             }
         });
 
@@ -251,6 +254,7 @@ public class MainActivity extends Activity {
         captureExternalIntent(intent);
         consumePendingOAuthRedirect();
         consumePendingExternalUri();
+        consumePendingSharedGoogleDoc();
     }
 
     @Override
@@ -285,8 +289,34 @@ public class MainActivity extends Activity {
             Uri stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
             if (stream != null) {
                 pendingExternalUri = stream;
+                return;
+            }
+            String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
+            if (sharedText != null && !sharedText.trim().isEmpty()) {
+                String gdocUrl = DiscoverProxy.extractGoogleLinkFromText(sharedText);
+                if (gdocUrl != null && !gdocUrl.isEmpty()) {
+                    pendingSharedGoogleDocUrl = gdocUrl;
+                } else {
+                    Toast.makeText(this, "Share a Google Docs link or supported book file to import into Vellum", Toast.LENGTH_LONG).show();
+                }
             }
         }
+    }
+
+    private void consumePendingSharedGoogleDoc() {
+        final String url = pendingSharedGoogleDocUrl;
+        if (url == null || url.isEmpty() || !pageLoaded || webView == null) {
+            return;
+        }
+        pendingSharedGoogleDocUrl = null;
+        final String quoted = JSONObject.quote(url);
+        runOnUiThread(() -> {
+            if (webView == null) return;
+            webView.evaluateJavascript(
+                    "(function(){ if (window.vellumOnSharedGoogleDocLink) { try { window.vellumOnSharedGoogleDocLink(" + quoted + "); } catch(e){} } })()",
+                    null
+            );
+        });
     }
 
     private void consumePendingOAuthRedirect() {
@@ -591,6 +621,13 @@ public class MainActivity extends Activity {
                 return jsonOk(DiscoverProxy.importRemoteBook(fileUrl, fallbackPdf, iaIds, title, serverPort, serverAuthToken));
             }
 
+            if ("import-gdoc".equals(endpoint)) {
+                String docUrl = uri.getQueryParameter("url");
+                String format = uri.getQueryParameter("format");
+                String title = uri.getQueryParameter("title");
+                return jsonOk(DiscoverProxy.importGoogleDoc(docUrl, format, title, serverPort, serverAuthToken));
+            }
+
             return jsonError(404, "Unknown discover endpoint");
         } catch (Exception e) {
             if (!DiscoverProxy.isOnline(MainActivity.this)) {
@@ -757,6 +794,22 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean isOnline() {
             return DiscoverProxy.isOnline(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public String getClipboardGoogleLink() {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm == null || !cm.hasPrimaryClip()) return "";
+                ClipData clip = cm.getPrimaryClip();
+                if (clip == null || clip.getItemCount() == 0) return "";
+                CharSequence cs = clip.getItemAt(0).coerceToText(MainActivity.this);
+                if (cs == null) return "";
+                String found = DiscoverProxy.extractGoogleLinkFromText(cs.toString());
+                return found != null ? found : "";
+            } catch (Exception e) {
+                return "";
+            }
         }
 
         @JavascriptInterface

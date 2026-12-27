@@ -172,6 +172,7 @@
     uploadStatusText: document.getElementById("upload-status-text"),
     emptyState: document.getElementById("empty-state"),
     welcomeUploadBtn: document.getElementById("welcome-upload-btn"),
+    welcomeGdocsBtn: document.getElementById("welcome-gdocs-btn"),
     welcomeThemeBtn: document.getElementById("welcome-theme-btn"),
 
     pocketsSection: document.getElementById("pockets-section"),
@@ -226,6 +227,7 @@
     statFinished: document.getElementById("stat-finished"),
     statGroups: document.getElementById("stat-groups"),
     profileUploadBtn: document.getElementById("profile-upload-btn"),
+    profileGdocsBtn: document.getElementById("profile-gdocs-btn"),
     profileAudiobookBtn: document.getElementById("profile-audiobook-btn"),
     profileNewGroupBtn: document.getElementById("profile-new-group-btn"),
 
@@ -392,6 +394,7 @@
     sheetThemeBtn: document.getElementById("sheet-theme-btn"),
     sheetThemeText: document.getElementById("sheet-theme-text"),
     sheetThemeBadge: document.getElementById("sheet-theme-badge"),
+    sheetImportGdocsBtn: document.getElementById("sheet-import-gdocs-btn"),
     sheetUploadAudiobookBtn: document.getElementById("sheet-upload-audiobook-btn"),
     sheetNewGroupBtn: document.getElementById("sheet-new-group-btn"),
     sheetGroupControls: document.getElementById("sheet-group-controls"),
@@ -463,6 +466,23 @@
     audiobookAuthorInput: document.getElementById("audiobook-author-input"),
     audiobookCancel: document.getElementById("audiobook-cancel"),
     audiobookSubmit: document.getElementById("audiobook-submit"),
+
+    addSheet: document.getElementById("add-sheet"),
+    addSheetFileBtn: document.getElementById("add-sheet-file-btn"),
+    addSheetGdocsBtn: document.getElementById("add-sheet-gdocs-btn"),
+    addSheetAudioBtn: document.getElementById("add-sheet-audio-btn"),
+    addSheetClose: document.getElementById("add-sheet-close"),
+
+    gdocsModal: document.getElementById("gdocs-modal"),
+    gdocsCloseBtn: document.getElementById("gdocs-close-btn"),
+    gdocsOfflineNotice: document.getElementById("gdocs-offline-notice"),
+    gdocsForm: document.getElementById("gdocs-form"),
+    gdocsUrlInput: document.getElementById("gdocs-url-input"),
+    gdocsPasteBtn: document.getElementById("gdocs-paste-btn"),
+    gdocsTitleInput: document.getElementById("gdocs-title-input"),
+    gdocsErrorMsg: document.getElementById("gdocs-error-msg"),
+    gdocsCancelBtn: document.getElementById("gdocs-cancel-btn"),
+    gdocsSubmitBtn: document.getElementById("gdocs-submit-btn"),
 
     imageLightbox: document.getElementById("image-lightbox"),
     imageLightboxClose: document.getElementById("image-lightbox-close"),
@@ -2123,7 +2143,7 @@
       release: null,
     };
 
-    const curVer = st.current_version || "1.6.1";
+    const curVer = st.current_version || "1.7.0";
     const rel = st.release;
     const isDismissed = Boolean(rel && st.dismissed_tag && st.dismissed_tag === rel.tag_name);
 
@@ -3115,6 +3135,168 @@
   /* ========================================================================
      Bottom Sheets & Modals
      ======================================================================== */
+
+  function openAddSheet() {
+    if (el.addSheet) el.addSheet.classList.remove("hidden");
+  }
+
+  function closeAddSheet() {
+    if (el.addSheet) el.addSheet.classList.add("hidden");
+  }
+
+  function setGdocsError(msg) {
+    if (!el.gdocsErrorMsg) return;
+    if (msg) {
+      el.gdocsErrorMsg.textContent = msg;
+      el.gdocsErrorMsg.classList.remove("hidden");
+      if (el.gdocsUrlInput) el.gdocsUrlInput.setAttribute("aria-invalid", "true");
+    } else {
+      el.gdocsErrorMsg.textContent = "";
+      el.gdocsErrorMsg.classList.add("hidden");
+      if (el.gdocsUrlInput) el.gdocsUrlInput.removeAttribute("aria-invalid");
+    }
+  }
+
+  function openGoogleDocsModal(prefillUrl = "") {
+    if (!el.gdocsModal) return;
+    setGdocsError("");
+    el.gdocsUrlInput.value = prefillUrl || "";
+    el.gdocsTitleInput.value = "";
+    el.gdocsSubmitBtn.disabled = false;
+    el.gdocsSubmitBtn.textContent = "IMPORT DOC";
+    if (el.gdocsOfflineNotice) {
+      el.gdocsOfflineNotice.classList.toggle("hidden", isDeviceOnline());
+    }
+    if (!el.gdocsModal.open) {
+      if (typeof el.gdocsModal.showModal === "function") {
+        el.gdocsModal.showModal();
+      } else {
+        el.gdocsModal.setAttribute("open", "");
+      }
+    }
+    requestAnimationFrame(() => {
+      el.gdocsUrlInput.focus();
+      if (prefillUrl) {
+        el.gdocsUrlInput.select();
+      }
+    });
+  }
+
+  function closeGoogleDocsModal() {
+    if (!el.gdocsModal) return;
+    if (el.gdocsModal.open) {
+      if (typeof el.gdocsModal.close === "function") {
+        el.gdocsModal.close();
+      } else {
+        el.gdocsModal.removeAttribute("open");
+      }
+    }
+  }
+
+  async function pasteGoogleDocsLink() {
+    let pasted = "";
+    if (window.VellumAndroid && typeof window.VellumAndroid.getClipboardGoogleLink === "function") {
+      try {
+        pasted = window.VellumAndroid.getClipboardGoogleLink() || "";
+      } catch (_) {}
+    }
+    if (!pasted && navigator.clipboard && typeof navigator.clipboard.readText === "function") {
+      try {
+        pasted = (await navigator.clipboard.readText()) || "";
+      } catch (_) {}
+    }
+    if (pasted.trim()) {
+      el.gdocsUrlInput.value = pasted.trim();
+      setGdocsError("");
+      el.gdocsUrlInput.focus();
+      showToast("Pasted Google Docs link");
+    } else {
+      showToast("No Google Docs link found on clipboard", "error");
+    }
+  }
+
+  async function submitGoogleDocsImport() {
+    const rawUrl = (el.gdocsUrlInput.value || "").trim();
+    const customTitle = (el.gdocsTitleInput.value || "").trim();
+    const selectedFmtInput = el.gdocsForm.querySelector('input[name="gdocs_format"]:checked');
+    const format = selectedFmtInput ? selectedFmtInput.value : "epub";
+
+    if (!rawUrl) {
+      setGdocsError("Please paste a Google Docs link first.");
+      el.gdocsUrlInput.focus();
+      return;
+    }
+
+    if (!/(?:docs|drive)\.google\.com\//i.test(rawUrl)) {
+      setGdocsError("That doesn't look like a Google Docs or Google Drive link (docs.google.com/document/d/...).");
+      el.gdocsUrlInput.focus();
+      return;
+    }
+
+    if (!isDeviceOnline()) {
+      if (el.gdocsOfflineNotice) el.gdocsOfflineNotice.classList.remove("hidden");
+      setGdocsError("Internet connection required to import a Google Doc.");
+      return;
+    }
+
+    if (!window.VellumAndroid) {
+      setGdocsError("Google Docs link import is available in the Vellum Android app.");
+      return;
+    }
+
+    setGdocsError("");
+    el.gdocsSubmitBtn.disabled = true;
+    el.gdocsSubmitBtn.textContent = "IMPORTING...";
+    el.uploadStatus.classList.remove("hidden");
+    el.uploadStatusText.textContent = `IMPORTING GOOGLE DOC (${format.toUpperCase()})...`;
+
+    try {
+      const params = new URLSearchParams({ url: rawUrl, format });
+      if (customTitle) params.set("title", customTitle);
+      const res = await fetch(`/android-discover/import-gdoc?${params.toString()}`);
+      let payload = {};
+      try {
+        payload = await res.json();
+      } catch (_) {}
+
+      if (!res.ok) {
+        throw new Error(payload.error || `Google Docs import failed (HTTP ${res.status})`);
+      }
+
+      const added = (payload.books || [])[0];
+      if (added) {
+        const metaPatch = {};
+        if (customTitle) metaPatch.title = customTitle;
+        if (state.drillShelf && state.drillShelf.startsWith("group:")) {
+          metaPatch.groups = [state.drillShelf.slice(6)];
+        }
+        if (Object.keys(metaPatch).length > 0) {
+          await fetch(`/api/books/${encodeURIComponent(added.id)}/meta`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(metaPatch),
+          }).catch(() => {});
+        }
+      }
+
+      closeGoogleDocsModal();
+      await fetchLibrary();
+      if (added) {
+        const finalTitle = customTitle || added.title;
+        showToast(`Imported "${finalTitle}"`, "success");
+        await openBook(added.id);
+      } else {
+        showToast("Imported Google Doc", "success");
+      }
+    } catch (err) {
+      setGdocsError(err.message || "Could not import Google Doc");
+      el.gdocsUrlInput.focus();
+    } finally {
+      el.gdocsSubmitBtn.disabled = false;
+      el.gdocsSubmitBtn.textContent = "IMPORT DOC";
+      el.uploadStatus.classList.add("hidden");
+    }
+  }
 
   function openOptionsSheet() {
     el.sortOptionsGrid.querySelectorAll("[data-sort]").forEach((btn) => {
@@ -5825,18 +6007,78 @@
     });
 
     const triggerUpload = () => el.fileInput.click();
-    el.headerUploadBtn.addEventListener("click", triggerUpload);
+    el.headerUploadBtn.addEventListener("click", openAddSheet);
     el.welcomeUploadBtn.addEventListener("click", triggerUpload);
+    if (el.welcomeGdocsBtn) {
+      el.welcomeGdocsBtn.addEventListener("click", () => openGoogleDocsModal(""));
+    }
     el.emptyShelfUploadBtn.addEventListener("click", () => {
       if (state.filter === "audio" || state.drillShelf === "audio") {
         openAudiobookModal();
       } else {
-        triggerUpload();
+        openAddSheet();
       }
     });
     el.profileUploadBtn.addEventListener("click", triggerUpload);
+    if (el.profileGdocsBtn) {
+      el.profileGdocsBtn.addEventListener("click", () => openGoogleDocsModal(""));
+    }
     if (el.profileAudiobookBtn) {
       el.profileAudiobookBtn.addEventListener("click", openAudiobookModal);
+    }
+
+    // Add to Library Bottom Sheet
+    if (el.addSheet) {
+      el.addSheet.addEventListener("click", (e) => {
+        if (e.target === el.addSheet) closeAddSheet();
+      });
+    }
+    if (el.addSheetClose) el.addSheetClose.addEventListener("click", closeAddSheet);
+    if (el.addSheetFileBtn) {
+      el.addSheetFileBtn.addEventListener("click", () => {
+        closeAddSheet();
+        triggerUpload();
+      });
+    }
+    if (el.addSheetGdocsBtn) {
+      el.addSheetGdocsBtn.addEventListener("click", () => {
+        closeAddSheet();
+        openGoogleDocsModal("");
+      });
+    }
+    if (el.addSheetAudioBtn) {
+      el.addSheetAudioBtn.addEventListener("click", () => {
+        closeAddSheet();
+        openAudiobookModal();
+      });
+    }
+
+    // Native <dialog> Google Docs Import Modal
+    if (el.gdocsCloseBtn) el.gdocsCloseBtn.addEventListener("click", closeGoogleDocsModal);
+    if (el.gdocsCancelBtn) el.gdocsCancelBtn.addEventListener("click", closeGoogleDocsModal);
+    if (el.gdocsPasteBtn) el.gdocsPasteBtn.addEventListener("click", pasteGoogleDocsLink);
+    if (el.gdocsUrlInput) {
+      el.gdocsUrlInput.addEventListener("input", () => setGdocsError(""));
+    }
+    if (el.gdocsForm) {
+      el.gdocsForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        submitGoogleDocsImport();
+      });
+    }
+    // Light-dismiss fallback for WebViews without native dialog closedby="any"
+    if (el.gdocsModal && !("closedBy" in HTMLDialogElement.prototype)) {
+      let pressedOutside = false;
+      const isOutsideDialog = (e) => {
+        const r = el.gdocsModal.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      el.gdocsModal.addEventListener("pointerdown", (e) => {
+        pressedOutside = isOutsideDialog(e);
+      });
+      el.gdocsModal.addEventListener("pointerup", (e) => {
+        if (pressedOutside && isOutsideDialog(e)) closeGoogleDocsModal();
+      });
     }
     el.fileInput.addEventListener("change", () => uploadFiles(el.fileInput.files));
 
@@ -6330,6 +6572,12 @@
       toggleTheme();
       closeOptionsSheet();
     });
+    if (el.sheetImportGdocsBtn) {
+      el.sheetImportGdocsBtn.addEventListener("click", () => {
+        closeOptionsSheet();
+        openGoogleDocsModal("");
+      });
+    }
     if (el.sheetUploadAudiobookBtn) {
       el.sheetUploadAudiobookBtn.addEventListener("click", () => {
         closeOptionsSheet();
@@ -6479,6 +6727,7 @@
       card.addEventListener("touchcancel", finishDrag, { passive: true });
     };
 
+    bindSheetSwipeDismiss(el.addSheet, closeAddSheet);
     bindSheetSwipeDismiss(el.optionsSheet, closeOptionsSheet);
     bindSheetSwipeDismiss(el.bookSheet, closeBookSheet);
 
@@ -7330,6 +7579,14 @@
     }
   };
 
+  window.vellumOnSharedGoogleDocLink = (url) => {
+    if (!url) return;
+    if (state.currentBook) {
+      switchToLibraryView();
+    }
+    openGoogleDocsModal(url);
+  };
+
   window.vellumOnExternalBookImported = async () => {
     await fetchLibrary();
     if (state.books.length > 0) {
@@ -7383,6 +7640,14 @@
     if (state.immersiveReader && state.currentBook) {
       state.immersiveReader = false;
       el.readerView.classList.remove("immersive");
+      return true;
+    }
+    if (el.gdocsModal && el.gdocsModal.open) {
+      closeGoogleDocsModal();
+      return true;
+    }
+    if (el.addSheet && !el.addSheet.classList.contains("hidden")) {
+      closeAddSheet();
       return true;
     }
     if (el.updateNotesModal && !el.updateNotesModal.classList.contains("hidden")) {
