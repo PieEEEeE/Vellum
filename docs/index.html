@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      const saved = localStorage.getItem("color-scheme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (_) {}
+  </script>
+
+  <title>Vellum — Offline-First Android E-Book &amp; Audiobook Reader</title>
+  <meta
+    name="description"
+    content="Vellum is a minimal, offline-first Android ebook and audiobook reader powered by an embedded Rust core. Read EPUB, PDF, DOCX, Google Docs, and chaptered audiobooks in Obsidian Dark, Gallery Paper Light, or Warm Sepia."
+  />
+  <link rel="canonical" href="https://pieeeeee.github.io/Vellum/" />
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+
+  <!-- Open Graph & Social Previews -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Vellum — Offline-First Android E-Book &amp; Audiobook Reader" />
+  <meta
+    property="og:description"
+    content="EPUB, PDF, DOCX, Google Docs, and chaptered audiobooks powered by an embedded Rust core with a quiet editorial interface."
+  />
+  <meta property="og:url" content="https://pieeeeee.github.io/Vellum/" />
+  <meta property="og:image" content="https://pieeeeee.github.io/Vellum/assets/demos/demo-library-dark.webp" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <!-- Editorial Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <!-- ================= STICKY HEADER ================= -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-link" href="#top" aria-label="Vellum home">
+        <img class="brand-mark" src="assets/favicon.svg" alt="" width="32" height="32" />
+        <span class="brand-wordmark">Vellum</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary navigation">
+        <a class="nav-link" href="#features">Features</a>
+        <a class="nav-link" href="#gallery">Demo Pictures</a>
+        <a class="nav-link" href="#formats">Formats &amp; Core</a>
+        <a class="nav-link" href="#download">Download</a>
+      </nav>
+
+      <div class="header-controls">
+        <button id="theme-toggle-btn" class="icon-control-btn" type="button" title="Toggle color theme">
+          <span class="theme-branch-dark">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+            <span class="sr-only">Switch to dark theme</span>
+          </span>
+          <span class="theme-branch-light">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+            <span class="sr-only">Switch to light theme</span>
+          </span>
+        </button>
+
+        <a
+          id="header-github-link"
+          class="icon-control-btn"
+          href="https://github.com/PieEEEeE/Vellum"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="View Vellum source code on GitHub"
+          title="GitHub Repository"
+        >
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z" />
+          </svg>
+        </a>
+
+        <a
+          id="header-download-btn"
+          class="btn btn-primary btn-compact"
+          href="https://github.com/PieEEEeE/Vellum/releases/download/v1.7.2/Vellum.apk"
+          data-release-apk
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12m0 0-4-4m4 4 4-4" />
+            <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+          </svg>
+          <span class="header-cta-text">Get APK</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- ================= HERO SECTION ================= -->
+    <section id="top" class="hero-section">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="hero-kicker">
+            <span>Android</span>
+            <span aria-hidden="true">·</span>
+            <span>Embedded Rust Core</span>
+            <span aria-hidden="true">·</span>
+            <span data-release-version>v1.7.2</span>
+          </p>
+
+          <h1 class="hero-title">Reading, stripped back to <em>the page</em>.</h1>
+
+          <p class="hero-lead">
+            Vellum is an offline-first Android ebook and audiobook reader built around a native Rust engine and a quiet editorial interface. Carry EPUB, PDF, DOCX, Google Docs, and chaptered audiobooks in one private library—with zero clutter, ads, or subscriptions.
+          </p>
+
+          <div class="hero-actions">
+            <a
+              id="hero-download-btn"
+              class="btn btn-accent"
+              href="https://github.com/PieEEEeE/Vellum/releases/download/v1.7.2/Vellum.apk"
+              data-release-apk
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12m0 0-4-4m4 4 4-4" />
+                <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              </svg>
+              <span>Download <span data-release-version>v1.7.2</span> APK</span>
+            </a>
+
+            <a id="hero-gallery-btn" class="btn btn-secondary" href="#gallery">
+              <span>Inspect Demo Pictures</span>
+            </a>
+          </div>
+
+          <dl class="hero-facts">
+            <div>
+              <dt class="fact-label">Architecture</dt>
+              <dd class="fact-value" style="margin:0">Rust + JNI</dd>
+            </div>
+            <div>
+              <dt class="fact-label">Offline First</dt>
+              <dd class="fact-value" style="margin:0">100% Local</dd>
+            </div>
+            <div>
+              <dt class="fact-label">Formats</dt>
+              <dd class="fact-value" style="margin:0">12+ Types</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="hero-stage">
+          <div class="device-composition">
+            <div class="phone-frame">
+              <button
+                id="hero-phone-trigger"
+                class="phone-frame-btn"
+                type="button"
+                data-lightbox-index="0"
+                aria-label="Inspect Obsidian Dark Library screenshot full size"
+              >
+                <img
+                  id="hero-primary-img"
+                  src="assets/demos/demo-library-dark.webp"
+                  alt="Vellum Obsidian Dark library view showing glassmorphic collection pockets for All Books, Favorites, Classics, Philosophy, Audiobooks, and Design & Study"
+                  width="780"
+                  height="1688"
+                  fetchpriority="high"
+                />
+                <span class="phone-zoom-hint">Tap to zoom</span>
+              </button>
+            </div>
+
+            <div class="phone-companion" aria-hidden="true">
+              <img
+                id="hero-companion-img"
+                src="assets/demos/demo-library-light.webp"
+                alt=""
+                width="780"
+                height="1688"
+              />
+            </div>
+          </div>
+
+          <div class="hero-switcher" role="group" aria-label="Switch hero preview screen">
+            <button
+              id="hero-switch-library"
+              class="switcher-btn"
+              type="button"
+              aria-pressed="true"
+              data-hero-src="assets/demos/demo-library-dark.webp"
+              data-hero-companion="assets/demos/demo-library-light.webp"
+              data-hero-index="0"
+              data-hero-caption="Obsidian Dark library with glassmorphic collection pockets"
+              data-hero-alt="Vellum Obsidian Dark library view showing glassmorphic collection pockets"
+            >
+              Library
+            </button>
+            <button
+              id="hero-switch-light"
+              class="switcher-btn"
+              type="button"
+              aria-pressed="false"
+              data-hero-src="assets/demos/demo-library-light.webp"
+              data-hero-companion="assets/demos/demo-reader-sepia.webp"
+              data-hero-index="1"
+              data-hero-caption="Gallery Paper Light mode with Continue Reading spotlight"
+              data-hero-alt="Vellum Gallery Paper Light Reading view with Continue Reading spotlight and book list"
+            >
+              Light Mode
+            </button>
+            <button
+              id="hero-switch-reader"
+              class="switcher-btn"
+              type="button"
+              aria-pressed="false"
+              data-hero-src="assets/demos/demo-reader-sepia.webp"
+              data-hero-companion="assets/demos/demo-reader-controls.webp"
+              data-hero-index="2"
+              data-hero-caption="Warm Sepia EPUB reader with dual chapter & book progress"
+              data-hero-alt="Vellum Warm Sepia reader showing Meditations Book IV in serif typography"
+            >
+              Reader
+            </button>
+            <button
+              id="hero-switch-audio"
+              class="switcher-btn"
+              type="button"
+              aria-pressed="false"
+              data-hero-src="assets/demos/demo-audiobook.webp"
+              data-hero-companion="assets/demos/demo-discover.webp"
+              data-hero-index="4"
+              data-hero-caption="Chaptered audiobook player with sleep timer and speed control"
+              data-hero-alt="Vellum audiobook player playing The Odyssey with scrubber, skip controls, and sleep timer"
+            >
+              Audiobook
+            </button>
+          </div>
+
+          <p id="hero-screen-caption" class="hero-screen-caption">
+            Obsidian Dark library with glassmorphic collection pockets
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= FEATURE CHAPTERS ================= -->
+    <section id="features" class="section-block">
+      <div class="container">
+        <div class="section-header reveal-on-scroll">
+          <p class="section-folio">What Vellum Offers</p>
+          <h2 class="section-heading">Every detail shaped for uninterrupted reading and listening.</h2>
+          <p class="section-sub">
+            From tactile glassmorphic bookshelves and native PDF rendering to chaptered audiobooks, public-domain catalogs, and optional Google Drive sync.
+          </p>
+        </div>
+
+        <div class="chapters-stack">
+          <!-- Chapter 01 -->
+          <article class="feature-chapter reveal-on-scroll">
+            <div class="chapter-copy">
+              <p class="chapter-num">01 / Unified Offline Library</p>
+              <h3 class="chapter-title">Your entire shelf—organised in pockets, ready in light or dark.</h3>
+              <p class="chapter-desc">
+                Import EPUBs, PDFs, Word documents, Google Docs share links, or multi-track audiobooks straight from your device or Android's Share sheet. Organize books into custom riveted glassmorphic pockets and switch between Obsidian Dark and Gallery Paper Light with a single tap in the header.
+              </p>
+              <ul class="chapter-list">
+                <li><span><strong>Instant Format Filtering:</strong> Jump cleanly between All, EPUB, PDF, DOCX, and Audio items—or search titles, authors, and groups in milliseconds.</span></li>
+                <li><span><strong>Continue Reading Spotlight:</strong> Exact chapter, scroll offset, reading time remaining, and view mode persist locally across sessions.</span></li>
+                <li><span><strong>Google Docs &amp; Android Share:</strong> Paste any viewer-shared Google Docs URL (or share directly from the Google Docs app) to import as EPUB, DOCX, or PDF with SSRF-hardened validation.</span></li>
+              </ul>
+            </div>
+
+            <div class="chapter-media">
+              <div class="showcase-stage">
+                <div class="showcase-phones">
+                  <div class="phone-frame compact">
+                    <button class="phone-frame-btn" type="button" data-lightbox-index="0" aria-label="Zoom Obsidian Dark Library demo picture">
+                      <img
+                        src="assets/demos/demo-library-dark.webp"
+                        alt="Vellum My Library in Obsidian Dark mode with custom collection pockets"
+                        width="780"
+                        height="1688"
+                        loading="lazy"
+                      />
+                      <span class="phone-zoom-hint">Zoom</span>
+                    </button>
+                  </div>
+                  <div class="phone-frame compact">
+                    <button class="phone-frame-btn" type="button" data-lightbox-index="1" aria-label="Zoom Gallery Paper Light Reading demo picture">
+                      <img
+                        src="assets/demos/demo-library-light.webp"
+                        alt="Vellum Reading tab in Gallery Paper Light mode showing Continue Reading spotlight and book progress"
+                        width="780"
+                        height="1688"
+                        loading="lazy"
+                      />
+                      <span class="phone-zoom-hint">Zoom</span>
+                    </button>
+                  </div>
+                </div>
+                <p class="stage-caption">Obsidian Dark Pockets · Gallery Paper Light Mode</p>
+              </div>
+            </div>
+          </article>
+
+          <!-- Chapter 02 -->
+          <article class="feature-chapter is-reversed reveal-on-scroll">
+            <div class="chapter-copy">
+              <p class="chapter-num">02 / Editorial Reader &amp; Offline TTS</p>
+              <h3 class="chapter-title">Book typography that adapts to your eyes, day or midnight.</h3>
+              <p class="chapter-desc">
+                Fine-tune Newsreader Serif, Sans, or Mono typefaces, text scale, line spacing, alignment, column width, and continuous or paged flow. Pick from four paper surfaces—Obsidian, Warm Night, Gallery Paper, and Warm Sepia—plus an integrated Night Brightness dimmer.
+              </p>
+              <ul class="chapter-list">
+                <li><span><strong>Native PDF + Text Reflow:</strong> Switch any PDF between native Android <code>PdfRenderer</code> (with pinch-to-zoom, margin auto-crop, and Day/Sepia/Night tones) and clean reflowable text.</span></li>
+                <li><span><strong>Rich EPUB Support:</strong> Preserves inline illustrations, SVG covers, <code>&lt;figcaption&gt;</code> captions, and full-screen illustration lightbox zoom.</span></li>
+                <li><span><strong>Offline Read-Aloud &amp; Notes:</strong> Native Android Text-to-Speech highlights each spoken paragraph offline, paired with searchable text, volume-key paging, and annotated bookmarks.</span></li>
+              </ul>
+            </div>
+
+            <div class="chapter-media">
+              <div class="showcase-stage">
+                <div class="showcase-phones">
+                  <div class="phone-frame compact">
+                    <button class="phone-frame-btn" type="button" data-lightbox-index="2" aria-label="Zoom Warm Sepia Reader demo picture">
+                      <img
+                        src="assets/demos/demo-reader-sepia.webp"
+                        alt="Vellum Warm Sepia reading view displaying Meditations Book IV with chapter progress bar"
+                        width="780"
+                        height="1688"
+                        loading="lazy"
+                      />
+                      <span class="phone-zoom-hint">Zoom</span>
+                    </button>
+                  </div>
+                  <div class="phone-frame compact">
+                    <button class="phone-frame-btn" type="button" data-lightbox-index="3" aria-label="Zoom Typography and Paper Controls demo picture">
+                      <img
+                        src="assets/demos/demo-reader-controls.webp"
+                        alt="Vellum reader typography popover with Serif/Sans/Mono, font size, line spacing, paper surfaces, and night dimmer"
+                        width="780"
+                        height="1688"
+                        loading="lazy"
+                      />
+                      <span class="phone-zoom-hint">Zoom</span>
+                    </button>
+                  </div>
+                </div>
+                <p class="stage-caption">Warm Sepia Canvas · Live Typography &amp; Dimmer Controls</p>
+              </div>
+            </div>
+          </article>
+
+          <!-- Chapter 03 -->
+          <article class="feature-chapter reveal-on-scroll">
+            <div class="chapter-copy">
+              <p class="chapter-num">03 / Dedicated Audiobook Stage</p>
+              <h3 class="chapter-title">Chaptered listening built right beside your books.</h3>
+              <p class="chapter-desc">
+                Drop in single <code>.m4b</code> chaptered audiobooks or bundle folders of <code>.mp3</code>, <code>.flac</code>, <code>.opus</code>, or <code>.m4a</code> tracks into one seamless title. Embedded metadata, artwork, and chapter markers are parsed natively in Rust.
+              </p>
+              <ul class="chapter-list">
+                <li><span><strong>Precision Transport:</strong> Instant <code>−15s</code> / <code>+30s</code> jumps, variable playback speed, chapter list drawer, sleep timer, and timestamped bookmarks.</span></li>
+                <li><span><strong>Lock-Screen &amp; Background Playback:</strong> Full Android <code>MediaSession</code> integration keeps controls on your lock screen, headset buttons, and notification shade.</span></li>
+                <li><span><strong>Persistent Mini-Player:</strong> Browse your library or read another book while your audiobook stays docked cleanly above the navigation bar.</span></li>
+              </ul>
+            </div>
+
+            <div class="chapter-media">
+              <div class="showcase-stage">
+                <div class="phone-frame single">
+                  <button class="phone-frame-btn" type="button" data-lightbox-index="4" aria-label="Zoom Audiobook Player demo picture">
+                    <img
+                      src="assets/demos/demo-audiobook.webp"
+                      alt="Vellum full-screen audiobook player for The Odyssey with timeline scrubber, speed control, sleep timer, and chapter navigation"
+                      width="780"
+                      height="1688"
+                      loading="lazy"
+                    />
+                    <span class="phone-zoom-hint">Zoom</span>
+                  </button>
+                </div>
+                <p class="stage-caption">Chaptered .m4b &amp; Multi-Track Audio Engine</p>
+              </div>
+            </div>
+          </article>
+
+          <!-- Chapter 04 -->
+          <article class="feature-chapter is-reversed reveal-on-scroll">
+            <div class="chapter-copy">
+              <p class="chapter-num">04 / Public-Domain Discover &amp; OPDS</p>
+              <h3 class="chapter-title">Tens of thousands of free classics, one tap into your offline shelf.</h3>
+              <p class="chapter-desc">
+                Open the Discover tab whenever you're online to browse curated public-domain editions and audiobooks—then download them straight into your permanent local library. Connect any custom OPDS Atom catalog, including self-hosted Calibre servers.
+              </p>
+              <ul class="chapter-list">
+                <li><span><strong>Built-In Catalogs:</strong> Project Gutenberg (70,000+ EPUBs), Standard Ebooks, Open Library, and LibriVox free public-domain audiobooks.</span></li>
+                <li><span><strong>Custom OPDS Feeds:</strong> Add, browse nested subsections, and download directly from any public or self-hosted OPDS feed.</span></li>
+                <li><span><strong>Graceful Offline Awareness:</strong> Clearly informs you when offline while keeping every book already on your phone instantly accessible.</span></li>
+              </ul>
+            </div>
+
+            <div class="chapter-media">
+              <div class="showcase-stage">
+                <div class="phone-frame single">
+                  <button class="phone-frame-btn" type="button" data-lightbox-index="5" aria-label="Zoom Public-Domain Discover Tab demo picture">
+                    <img
+                      src="assets/demos/demo-discover.webp"
+                      alt="Vellum Discover tab browsing Project Gutenberg, Standard Ebooks, Open Library, LibriVox, and OPDS catalogs"
+                      width="780"
+                      height="1688"
+                      loading="lazy"
+                    />
+                    <span class="phone-zoom-hint">Zoom</span>
+                  </button>
+                </div>
+                <p class="stage-caption">Gutenberg · Standard Ebooks · Open Library · LibriVox · OPDS</p>
+              </div>
+            </div>
+          </article>
+
+          <!-- Chapter 05 -->
+          <article class="feature-chapter reveal-on-scroll">
+            <div class="chapter-copy">
+              <p class="chapter-num">05 / Private Cloud Sync &amp; Self-Updating</p>
+              <h3 class="chapter-title">Your library lives on your device—and syncs only through your own Drive.</h3>
+              <p class="chapter-desc">
+                No third-party accounts, no proprietary servers, no telemetry. Turn on optional two-way Google Drive OAuth 2.0 (PKCE) sync to keep reading progress, bookmarks, notes, groups, and preferences mirrored privately in your own <code>Vellum Sync</code> Drive folder.
+              </p>
+              <ul class="chapter-list">
+                <li><span><strong>Granular Storage Controls:</strong> Separately toggle syncing e-book files and large audiobook files so you save Drive space while progress always stays in sync.</span></li>
+                <li><span><strong>In-App GitHub Release Updates:</strong> Automatically checks <code>PieEEEeE/Vellum</code> releases when online with a discreet update bar, in-app changelog viewer, and direct APK install.</span></li>
+                <li><span><strong>Hardened Architecture:</strong> Embedded Rust backend bound strictly to loopback with token auth, SSRF guards, and archive sanitization.</span></li>
+              </ul>
+            </div>
+
+            <div class="chapter-media">
+              <div class="showcase-stage">
+                <div class="phone-frame single">
+                  <button class="phone-frame-btn" type="button" data-lightbox-index="6" aria-label="Zoom Profile and Google Drive Sync demo picture">
+                    <img
+                      src="assets/demos/demo-sync-profile.webp"
+                      alt="Vellum Profile tab showing library statistics and connected Google Drive Sync settings"
+                      width="780"
+                      height="1688"
+                      loading="lazy"
+                    />
+                    <span class="phone-zoom-hint">Zoom</span>
+                  </button>
+                </div>
+                <p class="stage-caption">Private OAuth 2.0 (PKCE) Google Drive Sync &amp; Library Stats</p>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DEMO PICTURES GALLERY ================= -->
+    <section id="gallery" class="section-block">
+      <div class="container">
+        <div class="gallery-header-row reveal-on-scroll">
+          <div class="section-header">
+            <p class="section-folio">Demo Pictures</p>
+            <h2 class="section-heading">Inside Vellum, screen by screen.</h2>
+            <p class="section-sub">
+              Captured directly from Vellum's live interface. Click any screen to inspect full-resolution details in the lightbox.
+            </p>
+          </div>
+
+          <div class="filter-bar" role="group" aria-label="Filter demo pictures">
+            <button id="filter-all" class="filter-pill" type="button" data-gallery-filter="all" aria-pressed="true">All (7)</button>
+            <button id="filter-library" class="filter-pill" type="button" data-gallery-filter="library" aria-pressed="false">Library</button>
+            <button id="filter-reader" class="filter-pill" type="button" data-gallery-filter="reader" aria-pressed="false">Reader</button>
+            <button id="filter-audio-cloud" class="filter-pill" type="button" data-gallery-filter="audio-cloud" aria-pressed="false">Audio &amp; Cloud</button>
+          </div>
+        </div>
+
+        <div id="demo-gallery-grid" class="gallery-grid">
+          <figure class="gallery-item" data-category="library">
+            <button class="gallery-shot-btn" type="button" data-lightbox-index="0" aria-label="Open Obsidian Dark Library full size">
+              <img
+                src="assets/demos/demo-library-dark.webp"
+                alt="Vellum Obsidian Dark library with riveted glassmorphic collection pockets"
+                width="780"
+                height="1688"
+                loading="lazy"
+              />
+            </button>
+            <figcaption class="gallery-meta">
+              <span class="gallery-tag">Library · Obsidian Dark</span>
+              <h3 class="gallery-title">Glassmorphic Collection Pockets</h3>
+              <p class="gallery-caption">Custom groups, Favorites, and format filters in Vellum's default Obsidian Dark palette.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="gallery-item" data-category="library">
+            <button class="gallery-shot-btn" type="button" data-lightbox-index="1" aria-label="Open Gallery Paper Light Mode full size">
+              <img
+                src="assets/demos/demo-library-light.webp"
+                alt="Vellum Gallery Paper Light Reading tab showing Continue Reading spotlight and active books"
+                width="780"
+                height="1688"
+                loading="lazy"
+              />
+            </button>
+            <figcaption class="gallery-meta">
+              <span class="gallery-tag">Library · Gallery Paper Light</span>
+              <h3 class="gallery-title">Reading Spotlight &amp; Light Toggle</h3>
+              <p class="gallery-caption">Warm daylight paper theme with instant header theme switch, reading progress, and remaining time.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="gallery-item" data-category="reader">
+            <button class="gallery-shot-btn" type="button" data-lightbox-index="2" aria-label="Open Warm Sepia Reader full size">
+              <img
+                src="assets/demos/demo-reader-sepia.webp"
+                alt="Vellum Warm Sepia reader displaying Meditations Book IV with dual progress bars"
+                width="780"
+                height="1688"
+                loading="lazy"
+              />
+            </button>
+            <figcaption class="gallery-meta">
+              <span class="gallery-tag">Reader · Warm Sepia</span>
+              <h3 class="gallery-title">Editorial Reading Canvas</h3>
+              <p class="gallery-caption">Newsreader serif typography, warm parchment surface, terracotta pull-quotes, and chapter progress.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="gallery-item" data-category="reader">
+            <button class="gallery-shot-btn" type="button" data-lightbox-index="3" aria-label="Open Typography and Layout Controls full size">
+              <img
+                src="assets/demos/demo-reader-controls.webp"
+                alt="Vellum reader typography popover showing typeface, font size, line spacing, surface swatches, and dimmer"
+                width="780"
+                height="1688"
+                loading="lazy"
+              />
+            </button>
+            <figcaption class="gallery-meta">
+              <span class="gallery-tag">Reader · Customization</span>
+              <h3 class="gallery-title">Typography &amp; Night Dimmer</h3>
+              <p class="gallery-caption">Live typeface, size, spacing, column width, four paper tints, and software night brightness control.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="gallery-item" data-category="audio-cloud">
+            <button class="gallery-shot-btn" type="button" data-lightbox-index="4" aria-label="Open Audiobook Player full size">
+              <img
+                src="assets/demos/demo-audiobook.webp"
+                alt="Vellum full-screen audiobook player for The Odyssey"
+                width="780"
+                height="1688"
+                loading="lazy"
+              />
+            </button>
+            <figcaption class="gallery-meta">
+              <span class="gallery-tag">Audio · MediaSession</span>
+              <h3 class="gallery-title">Chaptered Audiobook Player</h3>
+              <p class="gallery-caption">Playback speed, sleep timer, chapter bookmarks, skip controls, and persistent library mini-player.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="gallery-item" data-category="audio-cloud">
+            <button class="gallery-shot-btn" type="button" data-lightbox-index="5" aria-label="Open Public-Domain Discover Tab full size">
+              <img
+                src="assets/demos/demo-discover.webp"
+                alt="Vellum Discover tab browsing Project Gutenberg classics"
+                width="780"
+                height="1688"
+                loading="lazy"
+              />
+            </button>
+            <figcaption class="gallery-meta">
+              <span class="gallery-tag">Discover · Public Domain</span>
+              <h3 class="gallery-title">One-Tap Free Classics &amp; OPDS</h3>
+              <p class="gallery-caption">Search Gutenberg, Standard Ebooks, Open Library, LibriVox, or custom Calibre OPDS catalogs.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="gallery-item" data-category="audio-cloud">
+            <button class="gallery-shot-btn" type="button" data-lightbox-index="6" aria-label="Open Profile and Google Drive Sync full size">
+              <img
+                src="assets/demos/demo-sync-profile.webp"
+                alt="Vellum Profile screen showing reading stats and connected Google Drive Sync controls"
+                width="780"
+                height="1688"
+                loading="lazy"
+              />
+            </button>
+            <figcaption class="gallery-meta">
+              <span class="gallery-tag">Sync · Google Drive</span>
+              <h3 class="gallery-title">Private Two-Way Drive Sync</h3>
+              <p class="gallery-caption">Sync progress, bookmarks, groups, and optional e-book or audio files to your own Drive folder.</p>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= FORMATS & NATIVE ARCHITECTURE ================= -->
+    <section id="formats" class="section-block">
+      <div class="container">
+        <div class="section-header reveal-on-scroll">
+          <p class="section-folio">Technical Specification</p>
+          <h2 class="section-heading">Built on an embedded Rust core for native speed and privacy.</h2>
+          <p class="section-sub">
+            Parsing, indexing, range-streaming audiobooks, and storage run natively in compiled Rust via JNI for both <code>arm64-v8a</code> and <code>x86_64</code> Android devices.
+          </p>
+        </div>
+
+        <div class="specs-ledger reveal-on-scroll">
+          <div class="spec-cell">
+            <span class="spec-label">E-Books &amp; Documents</span>
+            <h3 class="spec-title">Reflow &amp; Original Layout</h3>
+            <p class="spec-body">
+              Full EPUB parsing with inline images, SVG covers, and captions; native Android <code>PdfRenderer</code> plus text-reflow mode; Word DOCX; and direct Google Docs link &amp; Share imports.
+            </p>
+            <div class="token-row">
+              <span class="format-token">EPUB</span>
+              <span class="format-token">PDF (NATIVE)</span>
+              <span class="format-token">PDF (REFLOW)</span>
+              <span class="format-token">DOCX</span>
+              <span class="format-token">GOOGLE DOCS</span>
+            </div>
+          </div>
+
+          <div class="spec-cell">
+            <span class="spec-label">Audiobooks</span>
+            <h3 class="spec-title">9 Audio Formats, Multi-Track Ready</h3>
+            <p class="spec-body">
+              Handles chaptered single-file audiobooks and multi-file chapter folders with HTTP byte-range streaming, lock-screen MediaSession controls, speed adjustments, and sleep timers.
+            </p>
+            <div class="token-row">
+              <span class="format-token">M4B</span>
+              <span class="format-token">M4A</span>
+              <span class="format-token">MP3</span>
+              <span class="format-token">FLAC</span>
+              <span class="format-token">OPUS</span>
+              <span class="format-token">OGG</span>
+              <span class="format-token">WAV</span>
+              <span class="format-token">AAC</span>
+              <span class="format-token">WEBM</span>
+            </div>
+          </div>
+
+          <div class="spec-cell">
+            <span class="spec-label">Public Sources &amp; Feeds</span>
+            <h3 class="spec-title">Open Libraries Out of the Box</h3>
+            <p class="spec-body">
+              Curated access to free public-domain books and audiobooks plus arbitrary OPDS Atom catalogs—automatically detecting offline state so your local shelf never stalls.
+            </p>
+            <div class="token-row">
+              <span class="format-token">PROJECT GUTENBERG</span>
+              <span class="format-token">STANDARD EBOOKS</span>
+              <span class="format-token">OPEN LIBRARY</span>
+              <span class="format-token">LIBRIVOX</span>
+              <span class="format-token">CUSTOM OPDS</span>
+            </div>
+          </div>
+
+          <div class="spec-cell">
+            <span class="spec-label">Native Engine</span>
+            <h3 class="spec-title">Rust JNI + Android Platform APIs</h3>
+            <p class="spec-body">
+              Zero cloud lock-in. Local Rust server compiled with <code>axum</code>, <code>tokio</code>, <code>lopdf</code>, <code>zip</code>, and <code>quick-xml</code>, paired with Android offline TTS, <code>PdfRenderer</code>, and PKCE Drive Sync.
+            </p>
+            <div class="token-row">
+              <span class="format-token">RUST JNI</span>
+              <span class="format-token">AXUM + TOKIO</span>
+              <span class="format-token">ARM64-V8A</span>
+              <span class="format-token">X86_64</span>
+              <span class="format-token">OFFLINE TTS</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DOWNLOAD & INSTALL ================= -->
+    <section id="download" class="section-block">
+      <div class="container">
+        <div class="download-panel reveal-on-scroll">
+          <div>
+            <p class="download-meta-line">
+              Latest GitHub Release · <span data-release-version>v1.7.2</span>
+            </p>
+            <h2 class="download-title">Ready for your Android library.</h2>
+            <p class="download-desc">
+              Download the signed APK directly from GitHub Releases. Once installed, Vellum can check for newer releases in-app and let you review changelogs before updating.
+            </p>
+
+            <div class="download-actions">
+              <a
+                id="download-apk-btn"
+                class="btn btn-accent"
+                href="https://github.com/PieEEEeE/Vellum/releases/download/v1.7.2/Vellum.apk"
+                data-release-apk
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3v12m0 0-4-4m4 4 4-4" />
+                  <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                </svg>
+                <span>Download Vellum.apk</span>
+              </a>
+
+              <a
+                id="download-releases-btn"
+                class="btn btn-secondary"
+                href="https://github.com/PieEEEeE/Vellum/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-release-page
+              >
+                <span>Release Notes</span>
+              </a>
+            </div>
+
+            <p id="release-meta-note" class="download-footnote">
+              Signed Android APK (arm64-v8a &amp; x86_64) · ~9.4 MB · Free &amp; Open Source
+            </p>
+          </div>
+
+          <div class="install-steps">
+            <h3 class="install-heading">Install in three steps</h3>
+            <ol class="steps-ol">
+              <li>Download <strong>Vellum.apk</strong> from the latest GitHub Release onto your Android device.</li>
+              <li>Open the APK file and allow installation from your browser or file manager if prompted.</li>
+              <li>Import your first EPUB, PDF, DOCX, Google Doc, or Audiobook—or browse free classics in Discover.</li>
+            </ol>
+
+            <h3 class="install-heading" style="margin-top:6px">Or build from source</h3>
+            <pre class="build-snippet"><code>git clone https://github.com/PieEEEeE/Vellum.git
+pwsh -File .\build-android.ps1</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-left">
+        <img class="brand-mark" src="assets/favicon.svg" alt="" width="26" height="26" style="width:26px;height:26px;border-radius:6px" />
+        <span><strong>Vellum</strong> — Offline-first Android ebook &amp; audiobook reader.</span>
+      </div>
+
+      <nav class="footer-links" aria-label="Footer links">
+        <a href="https://github.com/PieEEEeE/Vellum" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/PieEEEeE/Vellum/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/PieEEEeE/Vellum/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+        <a href="#top">Back to top</a>
+      </nav>
+    </div>
+  </footer>
+
+  <!-- ================= NATIVE MODAL LIGHTBOX DIALOG ================= -->
+  <dialog id="demo-lightbox" class="lightbox-dialog" closedby="any" aria-labelledby="lightbox-title">
+    <div class="lightbox-header">
+      <div class="lightbox-heading-wrap">
+        <div id="lightbox-kicker" class="lightbox-kicker">Demo Picture 1 / 7</div>
+        <h1 id="lightbox-title" class="lightbox-title">Glassmorphic Collection Pockets</h1>
+      </div>
+
+      <form method="dialog">
+        <button id="lightbox-close-btn" class="icon-control-btn" type="submit" aria-label="Close demo picture" autofocus>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </form>
+    </div>
+
+    <div class="lightbox-stage">
+      <img
+        id="lightbox-img"
+        src="assets/demos/demo-library-dark.webp"
+        alt="Vellum demo screenshot"
+        width="780"
+        height="1688"
+        fetchpriority="low"
+      />
+    </div>
+
+    <div class="lightbox-footer">
+      <p id="lightbox-caption" class="lightbox-caption">
+        Custom groups, Favorites, and format filters in Obsidian Dark.
+      </p>
+      <div class="lightbox-nav">
+        <button id="lightbox-prev-btn" class="icon-control-btn" type="button" aria-label="Previous demo picture">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+        </button>
+        <button id="lightbox-next-btn" class="icon-control-btn" type="button" aria-label="Next demo picture">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="script.js" defer></script>
+</body>
+</html>

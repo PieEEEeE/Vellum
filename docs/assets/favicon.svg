@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="vellum-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#B85624" />
+      <stop offset="100%" stop-color="#763010" />
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="24" fill="url(#vellum-bg)" />
+  <path fill="#2A0E04" fill-opacity="0.24" d="M27,31.8 L42.5,31.8 L54,67.3 L65.5,31.8 L81,31.8 L65.2,76.3 L54,81.8 L42.8,76.3 Z" />
+  <path fill="#F8F4EC" d="M27,30 L42.5,30 L54,65.5 L54,80 L42.8,74.5 Z" />
+  <path fill="#E0D8CA" d="M81,30 L65.5,30 L54,65.5 L54,80 L65.2,74.5 Z" />
+  <path fill="none" stroke="#763010" stroke-opacity="0.36" stroke-width="0.9" d="M54,65.5 L54,80" />
+  <path fill="#FFE0BC" fill-opacity="0.92" d="M50.2,29 L57.8,29 L57.8,45.8 L54,42.3 L50.2,45.8 Z" />
+</svg>
